@@ -30,22 +30,25 @@ jupyter_lab_error_dashboard/
 
 ## Team Roles & Ownership
 
-* **Megane:** Technical blueprint, dashboard UI components, timeline & tooltip interactions, direct JupyterLab execution capture.
-* **Dicle:** xAPI log import/normalization (`@juxl/logging`), error-to-fix record pairing, joint data contract maintenance.
-* **Tristan:** UI prototype design & interaction rules review.
-* **Emily:** Pedagogical evaluation & study alignment.
+- **Megane:** Technical blueprint, dashboard UI components, timeline & tooltip interactions, direct JupyterLab execution capture.
+- **Dicle:** xAPI log import/normalization (`@juxl/logging`), error-to-fix record pairing, joint data contract maintenance.
+- **Tristan:** UI prototype design & interaction rules review.
+- **Emily:** Pedagogical evaluation & study alignment.
 
 ---
 
 ## Local Setup Guide (Windows / `cmd.exe`)
 
 ### Prerequisites
+
 Make sure the following tools are installed and available in your system `PATH`:
-* **Git**
-* **Python 3.11** (installable side-by-side alongside newer Python versions via the Windows Python Launcher `py`)
-* **Node.js (v18 or v20 LTS)** & `npm`
+
+- **Git**
+- **Python 3.11** (installable side-by-side alongside newer Python versions via the Windows Python Launcher `py`)
+- **Node.js (v18 or v20 LTS)** & `npm`
 
 ### 1. Clone Repository & Create Virtual Environment
+
 Open **Windows Command Prompt (`cmd`)** (not PowerShell) and run:
 
 ```cmd
@@ -58,6 +61,7 @@ python -m pip install --upgrade pip
 ```
 
 ### 2. Install JupyterLab 4.6.4 & Juxl Extensions
+
 Install JupyterLab and the `@juxl` logging extensions (`--no-build` defers compilation until dependency conflicts are resolved):
 
 ```cmd
@@ -66,6 +70,7 @@ jupyter labextension install @juxl/juxl-extension@4.0.0 @juxl/logging@4.0.0 @jux
 ```
 
 ### 3. Build Frontend Assets & Resolve Dependency Conflicts
+
 Run the initial build and apply the staging fixes for `deep-equal` and `@types/react`:
 
 ```cmd
@@ -83,6 +88,7 @@ jupyter lab build --dev-build=False --minimize=False
 ```
 
 ### 4. Verify Installation
+
 Confirm all extensions are enabled without errors:
 
 ```cmd
@@ -100,14 +106,14 @@ Whenever you return to work on the project, open `cmd` inside the repository fol
 jupyter lab
 ```
 
-*(Tip: If browser caching hides newly built extensions after a rebuild, press `Ctrl + Shift + R` in your browser to perform a hard refresh).*
+_(Tip: If browser caching hides newly built extensions after a rebuild, press `Ctrl + Shift + R` in your browser to perform a hard refresh)._
 
 ---
 
 ## Documentation & Handover Status
 
-* **Current Phase:** Technical Planning & Architecture Handover (`docs/technical/`).
-* **Next Phase:** Extension scaffolding (`copier`), parallel implementation of Dicle's xAPI normalizer and Megane's React dashboard components against `docs/technical/data-contract.md`.
+- **Current Phase:** Technical Planning & Architecture Handover (`docs/technical/`).
+- **Next Phase:** Extension scaffolding (`copier`), parallel implementation of Dicle's xAPI normalizer and Megane's React dashboard components against `docs/technical/data-contract.md`.
 
 ## Extension Scaffolding ('copier')
 
@@ -142,7 +148,8 @@ jupyter labextension list
 ```
 
 Expected output:
-* Under jupyter server extension list: jupyter_lab_error_dashboard enabled OK
-* Under jupyter labextension list: jupyter_lab_error_dashboard v0.1.0 enabled OK (alongside your @juxl/* extensions).
+
+- Under jupyter server extension list: jupyter_lab_error_dashboard enabled OK
+- Under jupyter labextension list: jupyter_lab_error_dashboard v0.1.0 enabled OK (alongside your @juxl/* extensions).
 
 ### 5. Next Step: Wire Up the Local Juxl Endpoint & Dashboard Widget

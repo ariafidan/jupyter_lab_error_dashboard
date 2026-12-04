@@ -27,7 +27,11 @@
         "faultyToken": "'alter'"
       },
       "variableSnapshot": [
-        { "name": "user", "type": "dict", "value": "{'name': 'Sara', 'city': 'Bochum'}" }
+        {
+          "name": "user",
+          "type": "dict",
+          "value": "{'name': 'Sara', 'city': 'Bochum'}"
+        }
       ],
       "fixLink": {
         "status": "resolved",
@@ -74,11 +78,7 @@
       "rawMessage": "expected ':'",
       "plainExplanation": "Your 'if' statement on line 2 is missing a colon (:) at the end.",
       "codeContext": {
-        "sourceLines": [
-          "score = 15",
-          "if score > 10",
-          "    print('Passed')"
-        ],
+        "sourceLines": ["score = 15", "if score > 10", "    print('Passed')"],
         "errorLine": 2,
         "columnOffset": 14,
         "faultyToken": "10"

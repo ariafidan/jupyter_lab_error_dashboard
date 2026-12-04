@@ -15,17 +15,28 @@ const plugin: JupyterFrontEndPlugin<void> = {
   description: 'Pedagogical Python error Dashboard for JupyterLab',
   autoStart: true,
   optional: [ISettingRegistry],
-  activate: (app: JupyterFrontEnd, settingRegistry: ISettingRegistry | null) => {
-    console.log('JupyterLab extension jupyter_lab_error_dashboard is activated!');
+  activate: (
+    app: JupyterFrontEnd,
+    settingRegistry: ISettingRegistry | null
+  ) => {
+    console.log(
+      'JupyterLab extension jupyter_lab_error_dashboard is activated!'
+    );
 
     if (settingRegistry) {
       settingRegistry
         .load(plugin.id)
         .then(settings => {
-          console.log('jupyter_lab_error_dashboard settings loaded:', settings.composite);
+          console.log(
+            'jupyter_lab_error_dashboard settings loaded:',
+            settings.composite
+          );
         })
         .catch(reason => {
-          console.error('Failed to load settings for jupyter_lab_error_dashboard.', reason);
+          console.error(
+            'Failed to load settings for jupyter_lab_error_dashboard.',
+            reason
+          );
         });
     }
 
