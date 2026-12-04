@@ -13,6 +13,5 @@ project_short_description: Pedagogical Python error Dashboard for JupyterLab
 python_name: jupyter_lab_error_dashboard
 repository: 'https://github.com/ariafidan/jupyter_lab_error_dashboard
 
-    '
+  '
 test: false
-
