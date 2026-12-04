@@ -108,3 +108,41 @@ jupyter lab
 
 * **Current Phase:** Technical Planning & Architecture Handover (`docs/technical/`).
 * **Next Phase:** Extension scaffolding (`copier`), parallel implementation of Dicle's xAPI normalizer and Megane's React dashboard components against `docs/technical/data-contract.md`.
+
+## Extension Scaffolding ('copier')
+
+### 1. Open cmd and Activate .venv
+
+```cmd
+.venv\Scripts\activate
+pip install copier jinja2-time
+```
+
+### 2. Run copier to generate the extension template
+
+```cmd
+copier copy --trust gh:jupyterlab/extension-template .
+```
+
+### 3. Install and Link your Extension in Dev Mode
+
+Your JupyterLab frontend-and-server extension template is now generated. Next, link it to your .venv in editable development mode so JupyterLab loads both your React frontend and your Python server extension.
+
+```cmd
+pip install -e .
+jupyter labextension develop . --overwrite
+jlpm build
+```
+
+### 4. Verify Both Parts Are Registered
+
+```cmd
+jupyter server extension list
+jupyter labextension list
+```
+
+Expected output:
+* Under jupyter server extension list: jupyter_lab_error_dashboard enabled OK
+* Under jupyter labextension list: jupyter_lab_error_dashboard v0.1.0 enabled OK (alongside your @juxl/* extensions).
+
+### 5. Next Step: Wire Up the Local Juxl Endpoint & Dashboard Widget
