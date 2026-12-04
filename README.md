@@ -152,4 +152,14 @@ Expected output:
 - Under jupyter server extension list: jupyter_lab_error_dashboard enabled OK
 - Under jupyter labextension list: jupyter_lab_error_dashboard v0.1.0 enabled OK (alongside your @juxl/* extensions).
 
-### 5. Next Step: Wire Up the Local Juxl Endpoint & Dashboard Widget
+### Actual Status:
+
+* Extension Scaffolding & Server Route: The JupyterLab 4 extension is linked in dev mode and actively receiving Juxl xAPI statements into juxl_logs/raw_statements.jsonl
+
+## Next Step: Build the Dashboard Backend API & Frontend UI
+
+### Opened Question:
+
+What can be used as an alternative to AST(Abstract Syntax Tree used to inspect the stucture of a student's code safely without executing i. It is used for Static Linting, MameError Help, SyntaxError Detection and Generating Fix Previews ) ???
+
+* Possible Solution: "Python 3.11's built-in error pointers + error_catalog.json": Already give you exact line/column numbers and clear explanations without touching ast.
