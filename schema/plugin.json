@@ -1,0 +1,8 @@
+{
+  "jupyter.lab.shortcuts": [],
+  "title": "jupyter_lab_error_dashboard",
+  "description": "jupyter_lab_error_dashboard settings.",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

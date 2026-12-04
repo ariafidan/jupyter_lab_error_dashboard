@@ -1,0 +1,18 @@
+# Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
+_commit: v4.7.0
+_src_path: gh:jupyterlab/extension-template
+advanced: false
+author_email: mawafmegane@gmail.com
+author_name: Megane & Dicle
+has_ai_rules: false
+has_binder: false
+has_settings: true
+kind: frontend-and-server
+labextension_name: jupyter_lab_error_dashboard
+project_short_description: Pedagogical Python error Dashboard for JupyterLab
+python_name: jupyter_lab_error_dashboard
+repository: 'https://github.com/ariafidan/jupyter_lab_error_dashboard
+
+    '
+test: false
+
