@@ -154,7 +154,7 @@ Expected output:
 
 ### Actual Status:
 
-* Extension Scaffolding & Server Route: The JupyterLab 4 extension is linked in dev mode and actively receiving Juxl xAPI statements into juxl_logs/raw_statements.jsonl
+- Extension Scaffolding & Server Route: The JupyterLab 4 extension is linked in dev mode and actively receiving Juxl xAPI statements into juxl_logs/raw_statements.jsonl
 
 ## Next Step: Build the Dashboard Backend API & Frontend UI
 
@@ -162,4 +162,4 @@ Expected output:
 
 What can be used as an alternative to AST(Abstract Syntax Tree used to inspect the stucture of a student's code safely without executing i. It is used for Static Linting, MameError Help, SyntaxError Detection and Generating Fix Previews ) ???
 
-* Possible Solution: "Python 3.11's built-in error pointers + error_catalog.json": Already give you exact line/column numbers and clear explanations without touching ast.
+- Possible Solution: "Python 3.11's built-in error pointers + error_catalog.json": Already give you exact line/column numbers and clear explanations without touching ast.
