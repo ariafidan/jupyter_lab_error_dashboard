@@ -137,8 +137,9 @@ To guarantee instant hover tooltips without external APIs or Juxl metadata, Mega
 - **Invalid Input Handling:** Malformed JSON files show a non-blocking banner and preserve the previous valid session state.
 
 ### Missing Values & Proposed Fields (Not Yet Supplied)
-* **Missing Optional Fields:** If `codeContext`, `variableSnapshot`, or `fixLink` are `null` or omitted, the record is still valid. The UI displays explicit fallback messages (see `interaction-rules.md`).
-* **Proposed Fields (Phase 2 — Optional Enhancements):**
-  * `variableSnapshot` (requires runtime kernel hook; currently mocked or `null` in raw xAPI logs).
-  * `suggestedFixCode` (populated from linked resolution diffs or static catalog examples).
-  * `badgesEarned` (calculated across multi-session history).
+
+- **Missing Optional Fields:** If `codeContext`, `variableSnapshot`, or `fixLink` are `null` or omitted, the record is still valid. The UI displays explicit fallback messages (see `interaction-rules.md`).
+- **Proposed Fields (Phase 2 — Optional Enhancements):**
+  - `variableSnapshot` (requires runtime kernel hook; currently mocked or `null` in raw xAPI logs).
+  - `suggestedFixCode` (populated from linked resolution diffs or static catalog examples).
+  - `badgesEarned` (calculated across multi-session history).

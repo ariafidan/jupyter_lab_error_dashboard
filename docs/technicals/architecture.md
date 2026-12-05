@@ -1,7 +1,7 @@
 # System Architecture & Technical Approach
 
 **Owner:** Megane  
-**Status:** Updated Draft for Team Review  
+**Status:** Updated Draft for Team Review
 
 ---
 
@@ -42,26 +42,29 @@ The dashboard is built as a **local-first JupyterLab 4 frontend extension** (Typ
 ```
 
 ### Server & Database Decision
-* **Database:** **No external database required.** Local JSONL logs (`juxl_logs/raw_statements.jsonl`) and browser storage (`IndexedDB` / `localStorage`) store session records and resolved error-to-fix pairs locally, paired with JSON import/export for reproducible demos.
-* **Server:** **Lightweight Jupyter Server Extension (`routes.py` + `normalizer.py`).** Receives local Juxl xAPI POST requests (`200 OK`), extracts Python 3.11 built-in traceback line/column pointers, pairs errors with fixes, and serves normalized JSON to the frontend.
+
+- **Database:** **No external database required.** Local JSONL logs (`juxl_logs/raw_statements.jsonl`) and browser storage (`IndexedDB` / `localStorage`) store session records and resolved error-to-fix pairs locally, paired with JSON import/export for reproducible demos.
+- **Server:** **Lightweight Jupyter Server Extension (`routes.py` + `normalizer.py`).** Receives local Juxl xAPI POST requests (`200 OK`), extracts Python 3.11 built-in traceback line/column pointers, pairs errors with fixes, and serves normalized JSON to the frontend.
 
 ---
 
 ## 2. Technical Approach & Tool Comparison
 
-| Option | Description | Pros | Cons | Decision |
-| :--- | :--- | :--- | :--- | :--- |
-| **1. Python 3.11 Built-In Pointers + Static Catalog (Recommended)** | Uses Python 3.11's native PEP 657 caret pointers, `compile()` offsets, and bundled `error_catalog.json` inside a JupyterLab React extension. | Zero extra dependencies; instant (0 ms) hover tooltips; works offline; resilient if Juxl is paused; no complex AST walkers to maintain. | Static explanations per error type rather than free-form AI prose. | **Selected** |
-| **2. Custom Python AST Parser** | Writing custom `ast.NodeVisitor` rules to analyze syntax and code structure. | Fine-grained structural rules. | High maintenance overhead; `ast.parse()` fails on `SyntaxError` before building a tree. | Rejected |
-| **3. Cloud LLM-Powered Dashboard** | Sends every error to an external LLM API for explanations. | Flexible prose responses. | High latency, API costs, privacy risks, and potential spoilers. | Rejected |
+| Option                                                              | Description                                                                                                                                  | Pros                                                                                                                                    | Cons                                                                                    | Decision     |
+| :------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- | :----------- |
+| **1. Python 3.11 Built-In Pointers + Static Catalog (Recommended)** | Uses Python 3.11's native PEP 657 caret pointers, `compile()` offsets, and bundled `error_catalog.json` inside a JupyterLab React extension. | Zero extra dependencies; instant (0 ms) hover tooltips; works offline; resilient if Juxl is paused; no complex AST walkers to maintain. | Static explanations per error type rather than free-form AI prose.                      | **Selected** |
+| **2. Custom Python AST Parser**                                     | Writing custom `ast.NodeVisitor` rules to analyze syntax and code structure.                                                                 | Fine-grained structural rules.                                                                                                          | High maintenance overhead; `ast.parse()` fails on `SyntaxError` before building a tree. | Rejected     |
+| **3. Cloud LLM-Powered Dashboard**                                  | Sends every error to an external LLM API for explanations.                                                                                   | Flexible prose responses.                                                                                                               | High latency, API costs, privacy risks, and potential spoilers.                         | Rejected     |
 
 ### Confirmed Software & Assets
-* **Environment:** JupyterLab `4.6.4` in Python `3.11` `.venv`, `@juxl/* v4.0.0` (optional input source).
-* **Backend Stack:** Tornado handlers (`routes.py`) and Python 3.11 standard library (`json`, `re`, `traceback` / `compile` pointers in `normalizer.py`).
-* **Frontend Stack:** TypeScript, React, JupyterLab UI tokens (`@jupyterlab/notebook`, `@jupyterlab/apputils`), and bundled `error_catalog.json` for instant hover tooltips, plain-text translations, and vocabulary definitions.
+
+- **Environment:** JupyterLab `4.6.4` in Python `3.11` `.venv`, `@juxl/* v4.0.0` (optional input source).
+- **Backend Stack:** Tornado handlers (`routes.py`) and Python 3.11 standard library (`json`, `re`, `traceback` / `compile` pointers in `normalizer.py`).
+- **Frontend Stack:** TypeScript, React, JupyterLab UI tokens (`@jupyterlab/notebook`, `@jupyterlab/apputils`), and bundled `error_catalog.json` for instant hover tooltips, plain-text translations, and vocabulary definitions.
 
 ---
 
 ## 3. Unresolved Decisions
+
 1. **Direct Capture Priority vs. Juxl Import:** Confirm with Dicle whether live sessions should merge direct JupyterLab execution events with Juxl xAPI records into a single store, while keeping standalone JSON file loading for offline evaluation.
 2. **Cross-Session Persistence:** Confirm with Emily whether "Previous Solutions" (Error Categorization) should persist across multiple lab sessions in browser storage or reset per study session.
