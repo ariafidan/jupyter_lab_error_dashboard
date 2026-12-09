@@ -5,6 +5,8 @@ from jupyter_server.auth.decorator import allow_unauthenticated
 from jupyter_server.base.handlers import APIHandler
 from jupyter_server.utils import url_path_join
 
+from .parser import parse_dashboard_analytics
+
 LOG_DIR = Path("juxl_logs")
 LOG_FILE = LOG_DIR / "raw_statements.jsonl"
 
@@ -14,6 +16,14 @@ class RouteHandler(APIHandler):
     def get(self):
         self.set_header("Content-Type", "application/json")
         self.finish(json.dumps({"data": "Error Dashboard backend is active!"}))
+
+
+class AnalyticsHandler(APIHandler):
+    @tornado.web.authenticated
+    def get(self):
+        self.set_header("Content-Type", "application/json")
+        analytics = parse_dashboard_analytics(LOG_FILE)
+        self.finish(json.dumps(analytics, ensure_ascii=False))
 
 
 class XapiReceiverHandler(tornado.web.RequestHandler):
@@ -51,6 +61,7 @@ class XapiReceiverHandler(tornado.web.RequestHandler):
         except Exception as exc:
             self.set_status(400)
             self.finish(json.dumps({"status": "error", "detail": str(exc)}))
+            
 
 
 def setup_route_handlers(web_app):
@@ -58,6 +69,9 @@ def setup_route_handlers(web_app):
     base_url = web_app.settings["base_url"]
 
     hello_route = url_path_join(base_url, "jupyter-lab-error-dashboard", "get-example")
+    analytics_route = url_path_join(
+        base_url, "jupyter-lab-error-dashboard", "analytics"
+    )
     xapi_route = url_path_join(
         base_url, "jupyter-lab-error-dashboard", "xapi", "statements/?"
     )
@@ -66,6 +80,7 @@ def setup_route_handlers(web_app):
         host_pattern,
         [
             (hello_route, RouteHandler),
+            (analytics_route, RouteHandler),
             (xapi_route, XapiReceiverHandler),
         ],
     )
