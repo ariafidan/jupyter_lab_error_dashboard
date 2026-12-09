@@ -40,7 +40,7 @@ const plugin: JupyterFrontEndPlugin<void> = {
         });
     }
 
-    requestAPI<any>('hello', app.serviceManager.serverSettings)
+    requestAPI<any>('get-example', app.serviceManager.serverSettings)
       .then(data => {
         console.log(data);
       })
