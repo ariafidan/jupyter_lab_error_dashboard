@@ -21,7 +21,7 @@ export async function requestAPI<T>(
     'jupyter-lab-error-dashboard', // our server extension's API namespace
     endPoint
   );
-              
+
   let response: Response;
   try {
     response = await ServerConnection.makeRequest(
@@ -38,7 +38,7 @@ export async function requestAPI<T>(
   if (data.length > 0) {
     try {
       data = JSON.parse(data);
-    } catch (_error) {
+    } catch {
       console.log('Not a JSON response body.', response);
     }
   }
