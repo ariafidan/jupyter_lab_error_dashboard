@@ -1,0 +1,155 @@
+{
+  "schemaVersion": "1.1",
+  "sourceType": "hybrid",
+  "sessionId": "session-2026-12-09-demo",
+  "sessionStartTime": "2026-12-09T10:00:00Z",
+  "sessionEndTime": "2026-12-09T10:12:30Z",
+  "privacyMode": "pseudonymous",
+  "events": [
+    {
+      "eventId": "demo-001",
+      "timestamp": "2026-12-09T10:00:15Z",
+      "cellId": "cell-1",
+      "executionCount": 1,
+      "outcome": "error",
+      "category": "critical",
+      "errorType": "SyntaxError",
+      "errorSubPattern": "missing_colon",
+      "rawMessage": "expected ':'",
+      "plainExplanation": "You started an 'if' statement on line 2, so Python expects a colon (:) at the end of that line.",
+      "codeContext": {
+        "sourceLines": [
+          "points = 82",
+          "if points >= 50",
+          "    print('Passed')"
+        ],
+        "errorLine": 2,
+        "columnOffset": 15,
+        "faultyToken": "if points >= 50"
+      },
+      "variableSnapshot": [
+        { "name": "points", "type": "int", "value": "82" }
+      ],
+      "fixLink": {
+        "status": "resolved",
+        "fixEventId": "demo-002",
+        "resolvedTimestamp": "2026-12-09T10:00:48Z",
+        "activeTimeToFixSeconds": 33,
+        "idleSecondsExcluded": 0,
+        "brokenCode": "points = 82\nif points >= 50\n    print('Passed')",
+        "fixedCode": "points = 82\nif points >= 50:\n    print('Passed')"
+      }
+    },
+    {
+      "eventId": "demo-002",
+      "timestamp": "2026-12-09T10:00:48Z",
+      "cellId": "cell-1",
+      "executionCount": 2,
+      "outcome": "success",
+      "category": null,
+      "errorType": null,
+      "errorSubPattern": null,
+      "rawMessage": null,
+      "plainExplanation": null,
+      "codeContext": {
+        "sourceLines": [
+          "points = 82",
+          "if points >= 50:",
+          "    print('Passed')"
+        ],
+        "errorLine": null,
+        "columnOffset": null,
+        "faultyToken": null
+      },
+      "variableSnapshot": null,
+      "fixLink": null
+    },
+    {
+      "eventId": "demo-003",
+      "timestamp": "2026-12-09T10:02:10Z",
+      "cellId": "cell-2",
+      "executionCount": 3,
+      "outcome": "error",
+      "category": "warning",
+      "errorType": "KeyError",
+      "errorSubPattern": "dict_key_not_found",
+      "rawMessage": "'alter'",
+      "plainExplanation": "You tried to look up the key 'alter' in the student dictionary, but only 'name' and 'city' exist.",
+      "codeContext": {
+        "sourceLines": [
+          "student = {'name': 'Alex', 'city': 'Bochum'}",
+          "print(student['alter'])"
+        ],
+        "errorLine": 2,
+        "columnOffset": 14,
+        "faultyToken": "'alter'"
+      },
+      "variableSnapshot": [
+        {
+          "name": "student",
+          "type": "dict",
+          "value": "{'name': 'Alex', 'city': 'Bochum'}"
+        }
+      ],
+      "fixLink": {
+        "status": "resolved",
+        "fixEventId": "demo-004",
+        "resolvedTimestamp": "2026-12-09T10:03:05Z",
+        "activeTimeToFixSeconds": 55,
+        "idleSecondsExcluded": 0,
+        "brokenCode": "student = {'name': 'Alex', 'city': 'Bochum'}\nprint(student['alter'])",
+        "fixedCode": "student = {'name': 'Alex', 'city': 'Bochum'}\nprint(student.get('alter', 'N/A'))"
+      }
+    },
+    {
+      "eventId": "demo-004",
+      "timestamp": "2026-12-09T10:03:05Z",
+      "cellId": "cell-2",
+      "executionCount": 4,
+      "outcome": "success",
+      "category": null,
+      "errorType": null,
+      "errorSubPattern": null,
+      "rawMessage": null,
+      "plainExplanation": null,
+      "codeContext": {
+        "sourceLines": [
+          "student = {'name': 'Alex', 'city': 'Bochum'}",
+          "print(student.get('alter', 'N/A'))"
+        ],
+        "errorLine": null,
+        "columnOffset": null,
+        "faultyToken": null
+      },
+      "variableSnapshot": null,
+      "fixLink": null
+    },
+    {
+      "eventId": "demo-005",
+      "timestamp": "2026-12-09T10:08:40Z",
+      "cellId": "cell-3",
+      "executionCount": 5,
+      "outcome": "error",
+      "category": "warning",
+      "errorType": "ZeroDivisionError",
+      "errorSubPattern": null,
+      "rawMessage": "division by zero",
+      "plainExplanation": "Your code divided total_points by count while count was still 0.",
+      "codeContext": {
+        "sourceLines": [
+          "total_points = 120",
+          "count = 0",
+          "average = total_points / count"
+        ],
+        "errorLine": 3,
+        "columnOffset": 10,
+        "faultyToken": "total_points / count"
+      },
+      "variableSnapshot": [
+        { "name": "total_points", "type": "int", "value": "120" },
+        { "name": "count", "type": "int", "value": "0" }
+      ],
+      "fixLink": null
+    }
+  ]
+}

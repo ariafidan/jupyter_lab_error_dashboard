@@ -163,3 +163,27 @@ Expected output:
 What can be used as an alternative to AST(Abstract Syntax Tree used to inspect the stucture of a student's code safely without executing i. It is used for Static Linting, MameError Help, SyntaxError Detection and Generating Fix Previews ) ???
 
 - Possible Solution: "Python 3.11's built-in error pointers + error_catalog.json": Already give you exact line/column numbers and clear explanations without touching ast.
+
+
+10.12.2026
+
+
+## 2. Python Backend & Juxl xAPI Normalizer (`jupyter_lab_error_dashboard/`)
+
+* **Server Extension Routes (`routes.py` & `__init__.py`)**:
+  * `POST /jupyter-lab-error-dashboard/xapi/statements`: Receives incoming `@juxl/logging` xAPI statements and appends them to `juxl_logs/raw_statements.jsonl`.
+  * `GET /jupyter-lab-error-dashboard/events`: Normalizes logged statements into the v1.1 dashboard schema and serves them to the React frontend.
+
+
+* Verify the Normalizer Setup
+
+• POST /jupyter-lab-error-dashboard/xapi/statements (routes.py): Continues receiving live @juxl/logging statements into juxl_logs/raw_statements.jsonl.
+• GET /jupyter-lab-error-dashboard/events (routes.py -> normalizer.py): Serves normalized JSON output directly in your browser at http://localhost:8888/jupyter-lab-error-dashboard/events (or via python -c "from pathlib import Path; from jupyter_lab_error_dashboard.normalizer import normalize_juxl_logs; print(normalize_juxl_logs(Path('juxl_logs/raw_statements.jsonl')))").
+
+* **xAPI Log Normalizer (`normalizer.py`)**: Parses Juxl xAPI statements, extracts cell IDs, source code, and error messages, pairs errors with subsequent successful runs on the same cell, and excludes idle pauses (`>= 5 min`) from active time-to-fix calculations.
+
+## 3. Windows Build, TypeScript 6, & JupyterLab 4.6.4 Fixes
+
+* **TypeScript 6 Compatibility (`tsconfig.json`)**: Added `"moduleResolution": "bundler"`, `"resolveJsonModule": true`, `"skipLibCheck": true`, and `"include": ["src/*", "src/*.json"]` so JSON fixtures compile cleanly without third-party `@jupyterlab/*` declaration conflicts.
+* **JupyterLab 4.6.4 Dependency Alignment (`package.json`)**: Updated pinned `"4.0.0"` `@jupyterlab/*` dependencies to `"^4.0.0"` so `jupyter labextension list` validates `jupyter_lab_error_dashboard v0.1.0 enabled ok`.
+* **Editable Install & Linking**: Installed `hatchling`, `hatch-jupyter-builder`, `hatch-nodejs-version`, and `editables` into `.venv` and linked both the server extension and prebuilt labextension in development mode.

@@ -1,11 +1,14 @@
 import json
 from pathlib import Path
-import tornado.web
+import tornado
 from jupyter_server.auth.decorator import allow_unauthenticated
 from jupyter_server.base.handlers import APIHandler
 from jupyter_server.utils import url_path_join
 
-from .parser import parse_dashboard_analytics
+try:
+    from .normalizer import normalize_juxl_logs
+except ImportError:
+    normalize_juxl_logs = None
 
 LOG_DIR = Path("juxl_logs")
 LOG_FILE = LOG_DIR / "raw_statements.jsonl"
@@ -18,17 +21,27 @@ class RouteHandler(APIHandler):
         self.finish(json.dumps({"data": "Error Dashboard backend is active!"}))
 
 
-class AnalyticsHandler(APIHandler):
+class EventsHandler(APIHandler):
     @tornado.web.authenticated
     def get(self):
         self.set_header("Content-Type", "application/json")
-        analytics = parse_dashboard_analytics(LOG_FILE)
-        self.finish(json.dumps(analytics, ensure_ascii=False))
+        log_path = Path.cwd() / "juxl_logs" / "raw_statements.jsonl"
+        session = {
+            "schemaVersion": "1.1",
+            "sessionId": "juxl-local-session",
+            "sourceType": "juxl_xapi",
+            "events": [],
+        }
+        if normalize_juxl_logs is not None:
+            try:
+                session = normalize_juxl_logs(log_path)
+            except Exception as exc:
+                self.log.warning(f"normalize_juxl_logs failed: {exc}")
+        self.finish(json.dumps(session, ensure_ascii=False))
 
 
 class XapiReceiverHandler(tornado.web.RequestHandler):
     def check_xsrf_cookie(self):
-        # Disable Tornado's global XSRF cookie check for local xAPI XHR requests
         pass
 
     def set_default_headers(self):
@@ -61,7 +74,6 @@ class XapiReceiverHandler(tornado.web.RequestHandler):
         except Exception as exc:
             self.set_status(400)
             self.finish(json.dumps({"status": "error", "detail": str(exc)}))
-            
 
 
 def setup_route_handlers(web_app):
@@ -69,18 +81,14 @@ def setup_route_handlers(web_app):
     base_url = web_app.settings["base_url"]
 
     hello_route = url_path_join(base_url, "jupyter-lab-error-dashboard", "get-example")
-    analytics_route = url_path_join(
-        base_url, "jupyter-lab-error-dashboard", "analytics"
-    )
-    xapi_route = url_path_join(
-        base_url, "jupyter-lab-error-dashboard", "xapi", "statements/?"
-    )
+    events_route = url_path_join(base_url, "jupyter-lab-error-dashboard", "events")
+    xapi_route = url_path_join(base_url, "jupyter-lab-error-dashboard", "xapi", "statements/?")
 
     web_app.add_handlers(
         host_pattern,
         [
             (hello_route, RouteHandler),
-            (analytics_route, RouteHandler),
+            (events_route, EventsHandler),
             (xapi_route, XapiReceiverHandler),
         ],
     )
