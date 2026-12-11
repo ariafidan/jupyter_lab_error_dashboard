@@ -182,6 +182,35 @@ What can be used as an alternative to AST(Abstract Syntax Tree used to inspect t
 
 * **xAPI Log Normalizer (`normalizer.py`)**: Parses Juxl xAPI statements, extracts cell IDs, source code, and error messages, pairs errors with subsequent successful runs on the same cell, and excludes idle pauses (`>= 5 min`) from active time-to-fix calculations.
 
+### 2.1 Explanations on how routes.py and normalizer.py work
+
+
+1. **routes.py — The HTTP API Layer**
+
+routes.py attaches custom URL endpoints to JupyterLab's Tornado web server so external extensions and browsers can send and request data:
+* POST /jupyter-lab-error-dashboard/xapi/statements (XapiReceiverHandler):
+	* Acts as a local Learning Record Store (LRS) for the @juxl/logging extension.
+	* Whenever a student runs a cell in JupyterLab, @juxl/logging sends an HTTP POST request containing raw xAPI JSON statements to this endpoint.
+	* routes.py accepts those statements (bypassing XSRF/CORS blocks for local logging) and appends each JSON object as a new line in juxl_logs/raw_statements.jsonl.
+
+* GET /jupyter-lab-error-dashboard/events (EventsHandler):
+	* Serves clean session data to any client (your React UI later, or your browser/curl while testing with Dicle).
+	* When requested, it passes juxl_logs/raw_statements.jsonl into normalizer.py and returns the resulting structured JSON over HTTP.
+
+2. **normalizer.py — The xAPI Log Translator & Fix-Pairer**
+
+Raw xAPI statements from @juxl/logging are deeply nested, noisy, and record every cell run as an isolated event. normalizer.py (normalize_juxl_logs) transforms that raw log 
+file into the data contract's format:
+
+* Filters & Parses Raw xAPI Statements: Reads raw_statements.jsonl line by line, keeps cell execution events, and extracts the cell ID, timestamp, Python source code, and raw error/traceback message.
+
+* Classifies Outcomes & Errors: Distinguishes "success" runs from "error" runs and identifies the Python exception type (e.g., ZeroDivisionError, NameError, SyntaxError).
+
+* Pairs Errors with Their Fixes (fixLink): Tracks unresolved errors per cell (open_errors_by_cell). When that same cell later runs without error, normalizer.py links the earlier error event to the successful fix event, saving both the brokenCode and fixedCode.
+* Calculates Active Time-to-Fix: Measures how many seconds elapsed between the error and the successful fix, automatically subtracting idle gaps (>= 5 minutes) so coffee breaks don't skew learning metrics.
+
+![alt text](image.png)
+
 ## 3. Windows Build, TypeScript 6, & JupyterLab 4.6.4 Fixes
 
 * **TypeScript 6 Compatibility (`tsconfig.json`)**: Added `"moduleResolution": "bundler"`, `"resolveJsonModule": true`, `"skipLibCheck": true`, and `"include": ["src/*", "src/*.json"]` so JSON fixtures compile cleanly without third-party `@jupyterlab/*` declaration conflicts.
