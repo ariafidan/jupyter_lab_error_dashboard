@@ -1,0 +1,145 @@
+{
+  "SyntaxError": {
+    "defaultCategory": "critical",
+    "shortTooltip": "Python cannot read this line because a symbol, colon, or bracket is missing or misplaced.",
+    "vocabDefinition": "A SyntaxError means Python's grammar rules were broken before the program could even start running.",
+    "checklist": [
+      "Did you add a colon (:) at the end of your if, for, while, or def line?",
+      "Are all parentheses (), square brackets [], and quotes '' or \"\" properly closed?",
+      "Check the line right above the caret (^) too—an unclosed bracket often triggers the error on the next line."
+    ],
+    "exampleBefore": "if score > 50\n    print('Passed')",
+    "exampleAfter": "if score > 50:\n    print('Passed')"
+  },
+  "IndentationError": {
+    "defaultCategory": "critical",
+    "shortTooltip": "The spaces at the start of this line do not align with the surrounding code block.",
+    "vocabDefinition": "An IndentationError happens when Python expects a code block to be indented consistently (usually 4 spaces) after a colon (:).",
+    "checklist": [
+      "Is the line right after if, for, while, or def indented by 4 spaces?",
+      "Did you accidentally mix Tab characters and Spaces?",
+      "Are lines inside the same block aligned to the exact same column?"
+    ],
+    "exampleBefore": "for item in items:\nprint(item)",
+    "exampleAfter": "for item in items:\n    print(item)"
+  },
+  "NameError": {
+    "defaultCategory": "warning",
+    "shortTooltip": "You used a variable or function name that Python does not recognize yet.",
+    "vocabDefinition": "A NameError means Python looked for a variable or function name in memory, but nothing with that exact spelling has been created yet.",
+    "checklist": [
+      "Did you spell the variable or function name identically (including uppercase/lowercase letters)?",
+      "Did you run the earlier Jupyter cell where this variable or import was defined?",
+      "If you meant plain text, did you wrap it in quotes like 'text'?"
+    ],
+    "exampleBefore": "student_score = 95\nprint(student_scroe)",
+    "exampleAfter": "student_score = 95\nprint(student_score)"
+  },
+  "TypeError": {
+    "defaultCategory": "warning",
+    "shortTooltip": "You combined or passed incompatible data types (such as adding text to a number).",
+    "vocabDefinition": "A TypeError occurs when an operation or function is given a value of the wrong data type (for example, str instead of int).",
+    "checklist": [
+      "Use print(type(my_var)) to check whether your variable is a string (str), number (int/float), or list.",
+      "Convert strings to numbers with int() or float() before doing math, or numbers to text with str().",
+      "Check if a function call has too many or too few arguments."
+    ],
+    "exampleBefore": "age = '21'\nnext_age = age + 1",
+    "exampleAfter": "age = int('21')\nnext_age = age + 1"
+  },
+  "ValueError": {
+    "defaultCategory": "warning",
+    "shortTooltip": "The data type is right, but the value itself cannot be converted or processed.",
+    "vocabDefinition": "A ValueError happens when a function receives the expected type (like a string), but the content inside it is invalid (like converting 'abc' to an integer).",
+    "checklist": [
+      "Print the exact value right before the failing line to see what is inside it.",
+      "If converting user input with int() or float(), check that the string contains only digits.",
+      "If unpacking variables (a, b = items), check that both sides have the same number of elements."
+    ],
+    "exampleBefore": "number = int('twenty')",
+    "exampleAfter": "number = int('20')"
+  },
+  "KeyError": {
+    "defaultCategory": "warning",
+    "shortTooltip": "You tried to access a dictionary key that does not exist.",
+    "vocabDefinition": "A KeyError happens when Python looks for a specific key inside a dict, but only other keys are present.",
+    "checklist": [
+      "Did you spell the key name exactly right (including uppercase/lowercase)?",
+      "Print list(my_dict.keys()) to inspect which keys are actually inside the dictionary.",
+      "Use my_dict.get('key', default_value) if the key might be optional."
+    ],
+    "exampleBefore": "user = {'name': 'Alex', 'city': 'Bochum'}\nprint(user['alter'])",
+    "exampleAfter": "user = {'name': 'Alex', 'city': 'Bochum'}\nprint(user.get('alter', 'Unknown'))"
+  },
+  "IndexError": {
+    "defaultCategory": "warning",
+    "shortTooltip": "You tried to access a list position that is past the end of the list.",
+    "vocabDefinition": "An IndexError happens when an index number is outside the valid range of a list, tuple, or string.",
+    "checklist": [
+      "Remember Python starts counting at 0: a list with 3 items has valid indices 0, 1, and 2.",
+      "Check len(my_list) before indexing into it.",
+      "To get the last element safely, use my_list[-1]."
+    ],
+    "exampleBefore": "colors = ['red', 'green', 'blue']\nprint(colors[3])",
+    "exampleAfter": "colors = ['red', 'green', 'blue']\nprint(colors[2])"
+  },
+  "AttributeError": {
+    "defaultCategory": "warning",
+    "shortTooltip": "This object type does not have the method or property you tried to call.",
+    "vocabDefinition": "An AttributeError means you wrote object.something, but that data type does not support '.something' (or the object is None).",
+    "checklist": [
+      "Print type(my_obj) to confirm the variable holds what you think it holds.",
+      "Check if a previous function returned None instead of a list, string, or DataFrame.",
+      "Verify the spelling of the method name (e.g., .append() vs .add())."
+    ],
+    "exampleBefore": "text = 'hello'\ntext.append('!')",
+    "exampleAfter": "text = 'hello'\ntext = text + '!'"
+  },
+  "ZeroDivisionError": {
+    "defaultCategory": "warning",
+    "shortTooltip": "Your calculation attempted to divide a number by zero.",
+    "vocabDefinition": "A ZeroDivisionError occurs when the denominator in a division (/, //, or %) evaluates to 0.",
+    "checklist": [
+      "Print the denominator variable right before dividing to see why it became 0.",
+      "Is a counter or list length still 0 because a loop did not add any items?",
+      "Add an if denominator != 0: check before performing the division."
+    ],
+    "exampleBefore": "total = 100\ncount = 0\navg = total / count",
+    "exampleAfter": "total = 100\ncount = 0\navg = total / count if count != 0 else 0"
+  },
+  "ImportError": {
+    "defaultCategory": "critical",
+    "shortTooltip": "Python could not load the requested module or function name during import.",
+    "vocabDefinition": "An ImportError (or ModuleNotFoundError) means the library is not installed in this kernel or the imported name was misspelled.",
+    "checklist": [
+      "Check the spelling of the package and imported function name.",
+      "Verify that the package is installed in the active JupyterLab Python environment.",
+      "Check if one of your own files has the same name as a standard library module."
+    ],
+    "exampleBefore": "from math import squareroot",
+    "exampleAfter": "from math import sqrt"
+  },
+  "FileNotFoundError": {
+    "defaultCategory": "warning",
+    "shortTooltip": "Python could not find the file at the path you provided.",
+    "vocabDefinition": "A FileNotFoundError means no file exists at that relative or absolute folder path.",
+    "checklist": [
+      "Check the exact filename and file extension (e.g., .csv vs .txt).",
+      "Run import os; print(os.getcwd()) to see which folder your notebook is currently running in.",
+      "Verify that the file is uploaded into the same directory or update the relative path."
+    ],
+    "exampleBefore": "with open('data_file.csv') as f:\n    content = f.read()",
+    "exampleAfter": "import os\nif os.path.exists('data.csv'):\n    with open('data.csv') as f:\n        content = f.read()"
+  },
+  "UnboundLocalError": {
+    "defaultCategory": "hint",
+    "shortTooltip": "A local variable inside your function was read before it was assigned a value.",
+    "vocabDefinition": "An UnboundLocalError happens when a function assigns to a variable name, making Python treat it as local, but tries to read it earlier in the function.",
+    "checklist": [
+      "Initialize the variable (e.g., count = 0) at the top of your function before updating it.",
+      "If you intended to modify a variable outside the function, pass it as a parameter and return the updated value."
+    ],
+    "exampleBefore": "count = 0\ndef step():\n    count += 1",
+    "exampleAfter": "def step(count):\n    return count + 1"
+  }
+}
