@@ -3,3 +3,497 @@
 
     https://jupyterlab.readthedocs.io/en/stable/developer/css.html
 */
+
+/* ============================================================================
+ * Part 1:  Layout Shell, Header, Analytics & Filter Bar)
+ * ----------------------------------------------------------------------------
+ * Modular stylesheet for Megane's Pedagogical Python Error Dashboard:
+ *   - Uses clean card surfaces, subtle borders, and high-contrast typography
+ *     that blend natively into JupyterLab 4.
+ *   - Every section maps 1-to-1 to a layout zone in `src/dashboard_layout.tsx`.
+ * ============================================================================ */
+
+/* Outer scrollable host attached to JupyterLab's MainAreaWidget */
+.jp-ErrorDashboardWidget {
+  overflow-y: auto;
+  background: #f8fafc;
+  color: #1e293b;
+  font-family: var(
+    --jp-ui-font-family,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif
+  );
+}
+
+/* Centered vertical container holding all 4 dashboard zones */
+.jp-ErrorDashboard-root {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 16px 20px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ============================================================================
+ * ZONE 1: TOP HEADER BAR & DATA SOURCE CONTROLS
+ * ============================================================================ */
+.jp-ErrorDashboard-header {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.jp-ErrorDashboard-titleGroup,
+.jp-ErrorDashboard-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.jp-ErrorDashboard-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+/* Active data source indicator pill (e.g., "SOURCE: HYBRID") */
+.jp-ErrorDashboard-sourcePill {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+/* Dropdown & action buttons in the header */
+.jp-ErrorDashboard-select,
+.jp-ErrorDashboard-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.jp-ErrorDashboard-btn:hover {
+  background: #f1f5f9;
+}
+
+/* Primary accent button ("Progress & Analytics") */
+.jp-ErrorDashboard-btnPrimary {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #ffffff;
+}
+
+.jp-ErrorDashboard-btnPrimary:hover {
+  background: #1d4ed8;
+}
+
+/* ============================================================================
+ * COLLAPSIBLE ANALYTICS DRAWER (`src/components/AnalyticsDrawer.tsx`)
+ * ============================================================================ */
+.jp-ErrorDashboard-analyticsDrawer {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Responsive 4-card grid for total runs, resolution rate, avg fix time, open errors */
+.jp-ErrorDashboard-kpiGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.jp-ErrorDashboard-kpiCard {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.jp-ErrorDashboard-kpiLabel {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.jp-ErrorDashboard-kpiValue {
+  font-size: 18px;
+  color: #0f172a;
+}
+
+/* Bottom row inside Analytics Drawer: top recurring errors + milestone badges */
+.jp-ErrorDashboard-drawerDetails {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.jp-ErrorDashboard-tag {
+  display: inline-block;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 2px 8px;
+  margin-left: 6px;
+  font-size: 12px;
+}
+
+.jp-ErrorDashboard-badgesRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.jp-ErrorDashboard-badgeEarned {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 12px;
+}
+
+/* ============================================================================
+ * ZONE 2 (TIMELINE SLOT) & ZONE 3 (TRAFFIC-LIGHT FILTER BAR)
+ * ============================================================================ */
+.jp-ErrorDashboard-timelineSection,
+.jp-ErrorDashboard-filterBar {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 16px;
+}
+
+.jp-ErrorDashboard-sectionHeader,
+.jp-ErrorDashboard-filterBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.jp-ErrorDashboard-sectionTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: #334155;
+}
+
+.jp-ErrorDashboard-legend {
+  font-size: 12px;
+  color: #64748b;
+}
+
+.jp-ErrorDashboard-filterGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.jp-ErrorDashboard-checkboxLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #334155;
+  cursor: pointer;
+}
+
+/* ============================================================================
+ * Part 2: Split Workspace, Event List & Error Detail View)
+ * ----------------------------------------------------------------------------
+ * Styles Zone 4 of `src/widget.tsx` and all sub-cards inside
+ * `src/components/ErrorDetailView.tsx`.
+ * ============================================================================ */
+
+/* ============================================================================
+ * ZONE 4: RESPONSIVE SPLIT-PANE WORKSPACE (Left Event List + Right Detail View)
+ * ============================================================================ */
+.jp-ErrorDashboard-workspace {
+  display: grid;
+  grid-template-columns: 340px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+/* Stack columns vertically on narrow screens or split-screen JupyterLab panes */
+@media (max-width: 900px) {
+  .jp-ErrorDashboard-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================================
+ * LEFT PANE: CHRONOLOGICAL EVENT LIST & CARDS
+ * ============================================================================ */
+.jp-ErrorDashboard-eventList {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 640px;
+  overflow-y: auto;
+}
+
+.jp-ErrorDashboard-eventCard {
+  text-align: left;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.jp-ErrorDashboard-eventCard:hover {
+  border-color: #93c5fd;
+  background: #f1f5f9;
+}
+
+/* Highlighted state for the currently selected execution card */
+.jp-ErrorDashboard-eventCardActive {
+  border-color: #2563eb;
+  background: #eff6ff;
+  box-shadow: 0 0 0 1px #2563eb;
+}
+
+.jp-ErrorDashboard-eventCardTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.jp-ErrorDashboard-eventTime {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.jp-ErrorDashboard-eventMsg {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.jp-ErrorDashboard-resolvedTag {
+  color: #047857;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* ============================================================================
+ * RIGHT PANE: ERROR DETAIL INSPECTOR & TABS (`ErrorDetailView.tsx`)
+ * ============================================================================ */
+.jp-ErrorDashboard-inspector {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  overflow: hidden;
+  min-height: 460px;
+}
+
+/* Top tab strip separating Megane's Detail View from Dicle's tab slots */
+.jp-ErrorDashboard-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.jp-ErrorDashboard-tab {
+  padding: 11px 16px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+  cursor: pointer;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.jp-ErrorDashboard-tab:hover {
+  color: #0f172a;
+}
+
+.jp-ErrorDashboard-tabActive {
+  color: #2563eb;
+  background: #ffffff;
+  border-bottom-color: #2563eb;
+}
+
+.jp-ErrorDashboard-tabBody {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.jp-ErrorDashboard-detailHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.jp-ErrorDashboard-detailHeader h3 {
+  margin: 0;
+  font-size: 15px;
+  color: #0f172a;
+}
+
+/* Status & severity pills */
+.jp-ErrorDashboard-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.jp-ErrorDashboard-badgeCritical {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.jp-ErrorDashboard-badgeSuccess {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+/* Sub-cards inside the Error Detail View */
+.jp-ErrorDashboard-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #f8fafc;
+}
+
+.jp-ErrorDashboard-card h4 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: #334155;
+}
+
+.jp-ErrorDashboard-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #1e293b;
+}
+
+/* Soft green highlight card for "How You Fixed This" */
+.jp-ErrorDashboard-resolvedCard {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+/* ============================================================================
+ * CODE CONTEXT POINTER & BEFORE/AFTER DIFF GRID
+ * ============================================================================ */
+.jp-ErrorDashboard-codeBlock {
+  margin: 0;
+  padding: 10px 12px;
+  background: #0f172a;
+  color: #f8fafc;
+  border-radius: 6px;
+  font-family: var(--jp-code-font-family, 'Consolas', 'Monaco', monospace);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-x: auto;
+}
+
+.jp-ErrorDashboard-codeLine {
+  display: flex;
+  gap: 12px;
+  padding: 1px 4px;
+  border-radius: 3px;
+}
+
+/* Red highlight bar on the exact line reported by Python's traceback */
+.jp-ErrorDashboard-codeLineError {
+  background: rgba(239, 68, 68, 0.28);
+  border-left: 3px solid #ef4444;
+}
+
+.jp-ErrorDashboard-lineNum {
+  color: #64748b;
+  user-select: none;
+  min-width: 22px;
+  text-align: right;
+}
+
+/* Side-by-side Broken Code vs. Fixed Code grid */
+.jp-ErrorDashboard-diffGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 750px) {
+  .jp-ErrorDashboard-diffGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.jp-ErrorDashboard-diffLabel {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 4px;
+}
+
+/* Shared empty-state & slot placeholder styling */
+.jp-ErrorDashboard-emptyState,
+.jp-ErrorDashboard-muted {
+  color: #64748b;
+  font-size: 13px;
+  padding: 16px 12px;
+  text-align: center;
+}
