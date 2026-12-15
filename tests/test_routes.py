@@ -95,6 +95,52 @@ class EventsTests(AsyncHTTPTestCase):
                 self.assertIsNone(event["errorSubPattern"])
                 self.assertIsNone(event["plainExplanation"])
 
+    def test_events_explain_missing_colon_from_juxl(self):
+        failed = json.loads(FIXTURE.read_text(encoding="utf-8").splitlines()[1])
+        self.assertEqual(self.post(failed).code, 200)
+        event, = self.events()["events"]
+        self.assertEqual(event["errorType"], "SyntaxError")
+        self.assertRegex(event["rawMessage"], r"^expected ':' \(.+\.py, line 1\)$")
+        self.assertEqual(event["errorSubPattern"], "missing_colon")
+        self.assertEqual(event["plainExplanation"], "The 'if' header on line 1 needs a colon (:) at the end.")
+
+    def test_events_explain_missing_colon_without_guessing_a_header(self):
+        rows = [
+            statement(
+                cell="multiline", source="if (\n    ready\n)\n    print(ready)",
+                success=False,
+                extensions={ERROR: {"ename": "SyntaxError", "evalue": "expected ':'", "line": 3}},
+            ),
+            statement(
+                cell="missing", source=MISSING, success=False,
+                extensions={ERROR: {"ename": "SyntaxError", "evalue": "expected ':'"}},
+            ),
+        ]
+        self.assertEqual(self.post(rows).code, 200)
+        multiline, no_source = self.events()["events"]
+        self.assertEqual(multiline["errorSubPattern"], "missing_colon")
+        self.assertEqual(multiline["plainExplanation"], "Python expected a colon (:) at the end of the header on line 3.")
+        self.assertEqual(no_source["errorSubPattern"], "missing_colon")
+        self.assertEqual(no_source["plainExplanation"], "Python expected a colon (:).")
+        self.assertIsNone(no_source["codeContext"])
+
+    def test_events_keep_generic_explanation_for_unrelated_colon_diagnostics(self):
+        rows = [
+            statement(
+                cell=str(index), source=source, success=False,
+                extensions={ERROR: {"ename": error, "evalue": message, "line": 1}},
+            )
+            for index, (error, message, source) in enumerate([
+                ("SyntaxError", "invalid syntax", "if True: print(1+)"),
+                ("SyntaxError", "':' expected after dictionary key", "{'item' 1}"),
+                ("TypeError", "expected ':'", "raise TypeError()"),
+            ])
+        ]
+        self.assertEqual(self.post(rows).code, 200)
+        for event in self.events()["events"]:
+            self.assertIsNone(event["errorSubPattern"])
+            self.assertIsNone(event["plainExplanation"])
+
     def test_receiver_acknowledges_each_statement_with_its_uuid(self):
         statements = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()[:2]]
         statements[1]["id"] = "eeccd67f-e8a9-4cca-bb69-8d262259700a"

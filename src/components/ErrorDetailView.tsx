@@ -45,8 +45,10 @@ export const ErrorDetailView: React.FC<ErrorDetailViewProps> = ({
   const isSuccess = event.outcome === 'success';
   const sourceLines = event.codeContext?.sourceLines ?? [];
   const errorLine = event.codeContext?.errorLine ?? null;
-  const genericNameError =
-    event.errorType === 'NameError' ? errorCatalog.NameError.shortTooltip : null;
+  const genericExplanation =
+    event.errorType === 'NameError' || event.errorType === 'SyntaxError'
+      ? errorCatalog[event.errorType].shortTooltip
+      : null;
 
   return (
     <div>
@@ -134,7 +136,7 @@ export const ErrorDetailView: React.FC<ErrorDetailViewProps> = ({
               {isSuccess
                 ? 'This cell ran without raising any Python exceptions.'
                 : event.plainExplanation ??
-                  genericNameError ??
+                  genericExplanation ??
                   event.rawMessage ??
                   'An exception occurred while running this cell.'}
             </p>

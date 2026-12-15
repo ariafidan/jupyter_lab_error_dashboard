@@ -1,13 +1,32 @@
-"""Offer conservative spelling hints from a recorded NameError."""
+"""Explain selected Python errors using their recorded diagnostics and source."""
 
 import ast
 import re
 
 
+_EXPECTED_COLON = re.compile(r"expected ':'(?: \([^\r\n]+, line [1-9][0-9]*\))?")
+_STATEMENT_HEADER = re.compile(
+    r"(async[ \t]+(?:def|for|with)|if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b"
+)
 _UNDEFINED_NAME = re.compile(r"name '([^']+)' is not defined")
 _LOCAL_SCOPES = (
     ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp,
 )
+
+
+def _missing_colon_hint(
+    message: str | None, source_lines: list[str], error_line: int | None
+) -> str | None:
+    if _EXPECTED_COLON.fullmatch(message or "") is None:
+        return None
+    if error_line is None or not 1 <= error_line <= len(source_lines):
+        return "Python expected a colon (:)."
+
+    header = _STATEMENT_HEADER.match(source_lines[error_line - 1].lstrip())
+    if header is None:
+        return f"Python expected a colon (:) at the end of the header on line {error_line}."
+    keyword = " ".join(header[1].split())
+    return f"The '{keyword}' header on line {error_line} needs a colon (:) at the end."
 
 
 def name_typo_hint(
@@ -77,3 +96,22 @@ def _one_spelling_edit(original: str, candidate: str) -> bool:
         (i for i, (a, b) in enumerate(zip(shorter, longer)) if a != b), len(shorter)
     )
     return shorter[first_difference:] == longer[first_difference + 1:]
+
+
+_ERROR_HINTS = {
+    "NameError": ("name_typo", name_typo_hint),
+    "SyntaxError": ("missing_colon", _missing_colon_hint),
+}
+
+
+def explain_error(
+    error_type: str | None, message: str | None, source_lines: list[str], error_line: int | None
+) -> tuple[str, str] | None:
+    """Return a sub-pattern and explanation when a supported rule applies."""
+    rule = _ERROR_HINTS.get(error_type)
+    if rule is None:
+        return None
+
+    sub_pattern, explain = rule
+    hint = explain(message, source_lines, error_line)
+    return (sub_pattern, hint) if hint is not None else None
