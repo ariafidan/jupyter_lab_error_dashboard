@@ -1,0 +1,102 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from uuid import UUID
+
+from jupyter_server.auth import IdentityProvider
+from tornado.testing import AsyncHTTPTestCase
+from tornado.web import Application
+
+from jupyter_lab_error_dashboard.routes import setup_route_handlers
+from test_normalizer import FIXTURE
+
+
+class EventsTests(AsyncHTTPTestCase):
+    def get_app(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.log = Path(directory.name) / "juxl_logs" / "raw_statements.jsonl"
+        mocking = patch("jupyter_lab_error_dashboard.routes.LOG_FILE", self.log)
+        mocking.start()
+        self.addCleanup(mocking.stop)
+        app = Application([], base_url="/study/", login_url="/login",
+                          xsrf_cookies=True, allow_unauthenticated_access=True,
+                          identity_provider=IdentityProvider(token="api-test-token"),
+                          cookie_secret="throwaway-test-cookie-secret")
+        setup_route_handlers(app)
+        return app
+
+    def post(self, payload):
+        return self.fetch("/study/jupyter-lab-error-dashboard/xapi/statements/",
+                          method="POST", body=json.dumps(payload))
+
+    def get_events(self):
+        return self.fetch("/study/jupyter-lab-error-dashboard/events",
+                          headers={"Authorization": "token api-test-token"})
+
+    def events(self):
+        response = self.get_events()
+        self.assertEqual(response.code, 200)
+        return json.loads(response.body)
+
+    def test_batch_is_persisted_and_get_is_repeatable(self):
+        statements = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(self.events()["events"], [])
+        self.assertEqual(self.post(statements).code, 200)
+        raw = [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        self.assertEqual([row["statement"] for row in raw], statements)
+        self.assertEqual(len({row["receivedAt"] for row in raw}), 1)
+        session = self.events()
+        self.assertEqual(session, self.events())
+        self.assertEqual(len(session["events"]), 8)
+        self.assertEqual(session["events"][0]["timestampSource"], "receiver")
+        self.assertEqual(session["events"][0]["timestamp"], raw[0]["receivedAt"])
+        self.assertIsNone(session["events"][0]["executionCount"])
+
+    def test_receiver_acknowledges_each_statement_with_its_uuid(self):
+        statements = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()[:2]]
+        statements[1]["id"] = "eeccd67f-e8a9-4cca-bb69-8d262259700a"
+        response = self.post(statements)
+        self.assertEqual(response.code, 200)
+        first, second = json.loads(response.body)
+        self.assertEqual(str(UUID(first)), first)
+        self.assertEqual(second, statements[1]["id"])
+        first_record = json.loads(self.log.read_text(encoding="utf-8").splitlines()[0])
+        self.assertEqual(first_record["statementId"], first)
+        self.assertEqual(json.loads(self.post(statements[1]).body), [second])
+        self.assertEqual(len(self.events()["events"]), 2)
+
+    def test_receiver_resynchronizes_after_an_incomplete_log_line(self):
+        statement = json.loads(FIXTURE.read_text(encoding="utf-8").splitlines()[0])
+        self.log.parent.mkdir()
+        self.log.write_bytes(b'{"truncated"')
+        self.assertEqual(self.post(statement).code, 200)
+        session = self.events()
+        self.assertEqual(session["normalizationWarnings"]["invalidRecords"], 1)
+        self.assertEqual(len(session["events"]), 1)
+
+    def test_valid_source_time_takes_priority_over_receipt(self):
+        statement = json.loads(FIXTURE.read_text(encoding="utf-8").splitlines()[0])
+        statement["timestamp"] = "2026-01-01T02:03:04.123+01:00"
+        self.assertEqual(self.post(statement).code, 200)
+        event, = self.events()["events"]
+        self.assertEqual(event["timestampSource"], "source")
+        self.assertEqual(event["timestamp"], "2026-01-01T01:03:04.123Z")
+
+    def test_invalid_batch_is_rejected_without_partial_append(self):
+        statement = json.loads(FIXTURE.read_text(encoding="utf-8").splitlines()[0])
+        for payload in ([statement, None], [], 42, {"verb": None}):
+            self.assertEqual(self.post(payload).code, 400)
+        self.assertFalse(self.log.exists())
+
+    def test_storage_failure_is_an_http_error(self):
+        self.log.parent.mkdir()
+        self.log.mkdir()
+        with self.assertLogs(level="ERROR"):
+            self.assertEqual(self.get_events().code, 500)
+        statement = json.loads(FIXTURE.read_text(encoding="utf-8").splitlines()[0])
+        with self.assertLogs(level="ERROR"):
+            response = self.post(statement)
+        self.assertEqual(response.code, 500)
+        self.assertEqual(json.loads(response.body)["status"], "error")

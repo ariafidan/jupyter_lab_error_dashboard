@@ -1,308 +1,556 @@
-#  It parses juxl_logs/raw_statements.jsonl, extracts all cell executions and Python errors, 
-# tracks resolved vs. recurring errors per cell, and attaches pedagogical explanations and fix tips
-from datetime import datetime, timezone
+"""Normalize Juxl execution statements and reconstruct observed reruns."""
+
+from bisect import bisect_right
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
 from typing import Any
+import unicodedata
 
 LOG_FILE = Path("juxl_logs") / "raw_statements.jsonl"
-ANSI_ESCAPE_RE = re.compile(r"\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])")
-CELL_LINE_RE = re.compile(r"Cell In\[\d+\],\s*line\s*(\d+)")
 
-EXT_ERROR_MSG = (
-    "https://xapi.elearn.rwth-aachen.de/definitions/projectJupyter/"
-    "extensions/result/errorMessage"
-)
-EXT_CELL_OUTPUT = (
-    "https://xapi.elearn.rwth-aachen.de/definitions/projectJupyter/"
-    "extensions/result/cellOutput"
-)
-EXT_CELL_CONTENT = (
-    "https://xapi.elearn.rwth-aachen.de/definitions/projectJupyter/"
-    "extensions/activity/content"
-)
-EXT_FILEPATH = (
-    "https://xapi.elearn.rwth-aachen.de/definitions/generic/"
-    "extensions/activity/filepath"
-)
+JUPYTER = "https://xapi.elearn.rwth-aachen.de/definitions/projectJupyter"
+GENERIC = "https://xapi.elearn.rwth-aachen.de/definitions/generic"
+RUN_VERBS = {
+    JUPYTER + "/verbs/run",
+    JUPYTER + "/verbs/executed",
+    "http://adlnet.gov/expapi/verbs/executed",
+}
+CELL_TYPE = JUPYTER + "/activities/codeCell"
+NOTEBOOK_TYPE = JUPYTER + "/activities/jupyterNotebook"
+DELETED = GENERIC + "/verbs/deleted"
+NOTEBOOK_BOUNDARIES = {GENERIC + "/verbs/opened", GENERIC + "/verbs/closed"}
+PLATFORM_TYPE = JUPYTER + "/activities/jupyterlab"
+RELEVANT_VERBS = RUN_VERBS | {DELETED} | NOTEBOOK_BOUNDARIES
+EXT_ERROR_MSG = JUPYTER + "/extensions/result/errorMessage"
+EXT_CELL_OUTPUT = JUPYTER + "/extensions/result/cellOutput"
+EXT_CELL_CONTENT = JUPYTER + "/extensions/activity/content"
+EXT_FILEPATH = GENERIC + "/extensions/activity/filepath"
 
-DEFAULT_CATEGORY_MAP: dict[str, str] = {
-    "SyntaxError": "critical",
-    "IndentationError": "critical",
-    "ImportError": "critical",
-    "ModuleNotFoundError": "critical",
-    "NameError": "warning",
-    "TypeError": "warning",
-    "ValueError": "warning",
-    "KeyError": "warning",
-    "IndexError": "warning",
-    "AttributeError": "warning",
-    "ZeroDivisionError": "warning",
-    "FileNotFoundError": "warning",
-    "UnboundLocalError": "hint",
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+CELL_FRAME_RE = re.compile(r"^\s*(?:Cell|Input) In\[(\d+)\],\s*line\s+(\d{1,12})(?:,.*)?$")
+IPYTHON_FRAME_RE = re.compile(r'^\s*File "<ipython-input-(\d+)(?:-[^"]+)?>", line (\d{1,12})')
+FRAME_RE = re.compile(r"^\s*(?:Cell In\[|File\s+|Input In\[)")
+ARROW_RE = re.compile(r"^\s*-+>\s+(\d+) (.*)$")
+POINTER_RE = re.compile(r"^ *([~^]+) *$")
+SUMMARY_RE = re.compile(r"^([\w.]+)(?:: ?(.*))?$")
+CHAIN_BOUNDARIES = {
+    "During handling of the above exception, another exception occurred:",
+    "The above exception was the direct cause of the following exception:",
 }
 
+DEFAULT_CATEGORY_MAP = {
+    "SyntaxError": "critical",
+    "IndentationError": "critical",
+    "TabError": "critical",
+    "ImportError": "critical",
+    "ModuleNotFoundError": "critical",
+    "UnboundLocalError": "hint",
+}
 IDLE_THRESHOLD_SECONDS = 120
+MICROSECOND = timedelta(microseconds=1)
+MICROSECONDS_PER_SECOND = timedelta(seconds=1) // MICROSECOND
+MIN_TIMESTAMP = datetime.min.replace(tzinfo=timezone.utc)
+
+NotebookScope = tuple[tuple[str, ...], str, str, str]
+TimeMark = tuple[int, int, int]
 
 
-def _strip_ansi(text: str) -> str:
-    return ANSI_ESCAPE_RE.sub("", text)
+def _mapping(value: Any) -> dict:
+    return value if isinstance(value, dict) else {}
 
 
-def _parse_iso_timestamp(ts: str) -> datetime:
-    cleaned = ts.replace("Z", "+00:00")
+def _text(value: Any) -> str | None:
+    return value if isinstance(value, str) and value.strip() else None
+
+
+def _positive_int(value: Any) -> int | None:
+    return value if type(value) is int and value > 0 else None
+
+
+def _parse_iso_timestamp(value: Any) -> datetime | None:
+    if not isinstance(value, str) or "T" not in value:
+        return None
     try:
-        dt = datetime.fromisoformat(cleaned)
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt
-    except ValueError:
-        return datetime.now(timezone.utc)
+        dt = datetime.fromisoformat(value)
+        return dt.astimezone(timezone.utc) if dt.utcoffset() is not None else None
+    except (ValueError, OverflowError):
+        return None
 
 
-def _format_iso_z(dt: datetime) -> str:
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+def format_utc_timestamp(value: datetime) -> str:
+    precision = "seconds"
+    if value.microsecond:
+        precision = "microseconds" if value.microsecond % 1000 else "milliseconds"
+    return value.astimezone(timezone.utc).isoformat(timespec=precision).replace("+00:00", "Z")
 
 
-def _parse_juxl_error_payload(raw_payload: Any) -> tuple[str, str, list[str]]:
-    parsed = raw_payload
-    if isinstance(raw_payload, str) and raw_payload.strip():
+def _hash(value: str) -> str:
+    return sha256(value.encode("utf-8", errors="surrogatepass")).hexdigest()
+
+
+def _output_items(payload: Any) -> list[dict]:
+    if isinstance(payload, str):
         try:
-            parsed = json.loads(raw_payload)
-        except json.JSONDecodeError:
-            lines = [_strip_ansi(line) for line in raw_payload.strip().splitlines()]
-            return "PythonError", lines[-1] if lines else "", lines
-
-    if isinstance(parsed, list):
-        for item in parsed:
-            if isinstance(item, dict) and (
-                item.get("output_type") == "error" or "ename" in item
-            ):
-                ename = str(item.get("ename") or "PythonError")
-                evalue = _strip_ansi(str(item.get("evalue") or ""))
-                raw_tb = item.get("traceback") or []
-                tb_lines = [
-                    _strip_ansi(str(line))
-                    for line in (
-                        raw_tb if isinstance(raw_tb, list) else str(raw_tb).splitlines()
-                    )
-                ]
-                return ename, evalue, tb_lines
-
-    return "PythonError", "", []
+            payload = json.loads(payload)
+        except (ValueError, RecursionError):
+            return []
+    if isinstance(payload, dict):
+        return [payload]
+    if isinstance(payload, list):
+        return [item for item in payload if isinstance(item, dict)]
+    return []
 
 
-def _extract_pointer_from_traceback(
-    tb_lines: list[str], source_lines: list[str]
-) -> tuple[int | None, int | None, str | None]:
-    """Extract errorLine, PEP 657 columnOffset, and faultyToken from Python 3.11 traceback."""
-    error_line: int | None = None
-    column_offset: int | None = None
-    faulty_token: str | None = None
-
-    for idx, line in enumerate(tb_lines):
-        match = CELL_LINE_RE.search(line)
-        if match:
-            error_line = int(match.group(1))
-
-        stripped = line.strip()
-        if stripped and set(stripped) <= {"~", "^", " "} and "^" in stripped:
-            caret_pos = line.find("^")
-            if caret_pos >= 0:
-                column_offset = caret_pos
-                if idx > 0:
-                    prev_line = tb_lines[idx - 1]
-                    start = line.find("~") if "~" in line else caret_pos
-                    end = max(line.rfind("~"), line.rfind("^")) + 1
-                    if 0 <= start < end <= len(prev_line):
-                        faulty_token = prev_line[start:end].strip() or None
-
-    if error_line is None and source_lines:
-        error_line = 1
-
-    return error_line, column_offset, faulty_token
+def _traceback_lines(value: Any) -> list[str]:
+    parts = value if isinstance(value, list) else [value]
+    return [
+        line
+        for part in parts if isinstance(part, str)
+        for line in ANSI_ESCAPE_RE.sub("", part).splitlines()
+    ]
 
 
-def _compute_active_seconds(
-    start_dt: datetime, end_dt: datetime, all_timestamps: list[datetime]
-) -> tuple[int, int]:
-    """Compute active time between two events, excluding idle gaps > 120s."""
-    total = max(0, int((end_dt - start_dt).total_seconds()))
-    if total == 0:
-        return 0, 0
+def _exception_summary(lines: list[str], expected: str | None = None) -> tuple[str | None, str | None]:
+    for position in range(len(lines) - 1, -1, -1):
+        match = SUMMARY_RE.fullmatch(lines[position].rstrip())
+        if not match:
+            continue
+        name, message = match.groups()
+        if name == expected or (
+            not expected and (name.endswith(("Error", "Exception", "Interrupt", "Exit"))
+                              or (message is not None and name.rsplit(".", 1)[-1][:1].isupper()))
+        ):
+            details = [message or "", *lines[position + 1:]]
+            return name, "\n".join(details).strip() or None
+    return None, None
 
-    in_range = [t for t in all_timestamps if start_dt <= t <= end_dt]
-    if len(in_range) < 2:
-        if total > IDLE_THRESHOLD_SECONDS:
-            return IDLE_THRESHOLD_SECONDS, total - IDLE_THRESHOLD_SECONDS
-        return total, 0
 
-    idle_excluded = 0
-    for prev_t, curr_t in zip(in_range, in_range[1:]):
-        gap = int((curr_t - prev_t).total_seconds())
-        if gap > IDLE_THRESHOLD_SECONDS:
-            idle_excluded += gap - IDLE_THRESHOLD_SECONDS
+@dataclass
+class ExceptionInfo:
+    name: str | None
+    message: str | None
+    traceback: list[str]
+    line: int | None = None
+    column: int | None = None
 
-    active = max(0, total - idle_excluded)
-    return active, idle_excluded
+
+def _extract_exception(raw_error: Any, outputs: list[dict]) -> ExceptionInfo | None:
+    fallback = None
+    for items in (_output_items(raw_error), outputs):
+        for item in reversed(items):
+            name = _text(item.get("ename"))
+            output_type = item.get("output_type")
+            if output_type != "error" and not (output_type is None and name):
+                continue
+            lines = _traceback_lines(item.get("traceback"))
+            inferred_name, inferred_message = _exception_summary(lines, name)
+            message = item.get("evalue")
+            column = item.get("columnOffset")
+            info = ExceptionInfo(
+                name or inferred_name,
+                ANSI_ESCAPE_RE.sub("", message) if isinstance(message, str) else inferred_message,
+                lines,
+                _positive_int(item.get("line")),
+                column if type(column) is int and column >= 0 else None,
+            )
+            if info.name or info.message is not None or info.traceback:
+                return info
+            fallback = info
+    if isinstance(raw_error, str):
+        # Plain tracebacks are supported only in the dedicated exception field.
+        lines = _traceback_lines(raw_error)
+        name, message = _exception_summary(lines)
+        if name:
+            return ExceptionInfo(name, message, lines)
+    return fallback
+
+
+def _source_code(activity: dict) -> str | None:
+    raw = _mapping(_mapping(activity.get("definition")).get("extensions")).get(EXT_CELL_CONTENT)
+    if isinstance(raw, str):
+        return raw
+    if isinstance(raw, list) and all(isinstance(part, str) for part in raw):
+        return "".join(raw)
+    return None
+
+
+def _frame_location(frame: list[str], number: int, source_lines: list[str]) -> tuple | None:
+    if not 1 <= number <= len(source_lines):
+        return None
+    source = source_lines[number - 1]
+    displayed = None
+    for index, line in enumerate(frame):
+        arrow = ARROW_RE.fullmatch(line)
+        if arrow and arrow.group(1) == str(number):
+            displayed = arrow.group(2)
+            prefix_width = arrow.start(2)
+        elif index == 0 and line.startswith("    ") and not re.match(r"^\s+\d+\s", line):
+            # Compact syntax traceback (and legacy Python File frames).
+            displayed = line[4:]
+            prefix_width = 4
+        else:
+            continue
+        # Some formatters strip the indentation of the original source.
+        if displayed.rstrip() == source.rstrip():
+            source_indent = 0
+        elif displayed.rstrip() == source.strip():
+            source_indent = len(source) - len(source.lstrip())
+        else:
+            return None
+        pointer = POINTER_RE.fullmatch(frame[index + 1]) if index + 1 < len(frame) else None
+        if not pointer or "^" not in pointer.group(1):
+            break
+        if any(c == "\t" or unicodedata.combining(c) or unicodedata.east_asian_width(c) in "WF"
+               for c in source):
+            break
+        offset = prefix_width - source_indent
+        start = pointer.start(1) - offset
+        end = pointer.end(1) - offset
+        column = frame[index + 1].index("^") - offset
+        if 0 <= start <= column <= len(source) and end <= len(source) + 1:
+            return number, column, source[start:end] or None
+        break
+    return (number, None, None) if displayed is not None else None
+
+
+def _error_location(info: ExceptionInfo | None, source_lines: list[str]) -> tuple:
+    if info is None or not source_lines:
+        return None, None, None
+    if info.line is not None and info.line <= len(source_lines):
+        column = info.column
+        return info.line, column if column is not None and column <= len(source_lines[info.line - 1]) else None, None
+
+    # A chained exception may have an earlier traceback with an unrelated location.
+    frames = []
+    cursor = None
+    for line in info.traceback:
+        if line.strip() in CHAIN_BOUNDARIES:
+            frames.clear()
+            cursor = None
+        elif FRAME_RE.match(line):
+            header = CELL_FRAME_RE.match(line) or IPYTHON_FRAME_RE.match(line)
+            cursor = []
+            frames.append((header.groups() if header else None, cursor))
+        elif cursor is not None:
+            cursor.append(line)
+
+    current_count = None
+    location = None
+    for header, body in frames:
+        if header is None:
+            # After leaving this cell, deeper frames describe library/callee code.
+            if current_count is not None:
+                break
+            continue
+        count, number = header
+        if current_count is not None and count != current_count:
+            break
+        current_count = count
+        matched = _frame_location(body, int(number), source_lines)
+        if matched is not None:
+            location = matched
+    return location or (None, None, None)
+
+
+def _definition(activity: dict) -> dict:
+    return _mapping(activity.get("definition"))
+
+
+def _notebook(statement: dict, activity: dict) -> str | None:
+    if _definition(activity).get("type") == NOTEBOOK_TYPE:
+        parents = [activity]
+    else:
+        context = _mapping(statement.get("context"))
+        parents = _mapping(context.get("contextActivities")).get("parent")
+        parents = [parents] if isinstance(parents, dict) else parents
+    paths = set()
+    for item in parents if isinstance(parents, list) else []:
+        parent = _mapping(item)
+        definition = _definition(parent)
+        uri = _text(parent.get("id")) or ""
+        if definition.get("type") == NOTEBOOK_TYPE or uri.startswith("http://notebooks/"):
+            path = _text(_mapping(definition.get("extensions")).get(EXT_FILEPATH))
+            if path:
+                paths.add(path)
+    return paths.pop() if len(paths) == 1 else None
+
+
+def _platform(context: dict) -> str:
+    category = _mapping(context.get("contextActivities")).get("category")
+    if isinstance(category, list):
+        for item in category:
+            activity = _mapping(item)
+            platform_id = _text(activity.get("id"))
+            if platform_id and _definition(activity).get("type") == PLATFORM_TYPE:
+                return platform_id
+    return _text(context.get("platform")) or ""
+
+
+def _identity(statement: dict, notebook: str | None, platform: str) -> NotebookScope | None:
+    actor = _mapping(statement.get("actor"))
+    account = _mapping(actor.get("account"))
+    home = _text(account.get("homePage"))
+    name = _text(account.get("name"))
+    if home and name:
+        actor_id = ("account", home, name)
+    else:
+        actor_id = next(
+            ((field, value) for field in ("mbox", "mbox_sha1sum", "openid")
+             if (value := _text(actor.get(field)))),
+            None,
+        )
+    if actor_id is None or notebook is None:
+        return None
+    context = _mapping(statement.get("context"))
+    return actor_id, _text(context.get("registration")) or "", platform, notebook
+
+
+def _execution_count(result: dict, outputs: list[dict]) -> int | None:
+    counts = {
+        count for value in [result.get("execution_count"), result.get("executionCount"),
+                            *(o.get("execution_count") for o in outputs
+                              if o.get("output_type") == "execute_result")]
+        if (count := _positive_int(value)) is not None
+    }
+    return counts.pop() if len(counts) == 1 else None
+
+
+@dataclass
+class Record:
+    position: int
+    event_id: str
+    statement: dict
+    time: datetime | None
+    clock: str | None
+
+
+def _read_records(log_file: Path, namespace: str) -> tuple[list[Record], int]:
+    records = []
+    seen = set()
+    invalid = 0
+    try:
+        stream = log_file.open("rb")
+    except FileNotFoundError:
+        return records, invalid
+    with stream:
+        for index, raw in enumerate(stream, start=1):
+            if not raw.strip():
+                continue
+            try:
+                line = raw.decode("utf-8").strip()
+                item = json.loads(line)
+            except (ValueError, RecursionError):
+                invalid += 1
+                continue
+            received = None
+            receiver_id = None
+            if isinstance(item, dict) and "receivedAt" in item and "statement" in item:
+                received = _parse_iso_timestamp(item["receivedAt"])
+                receiver_id = _text(item.get("statementId"))
+                item = item["statement"]
+            verb = _text(_mapping(_mapping(item).get("verb")).get("id"))
+            if verb is None:
+                invalid += 1
+                continue
+            if verb not in RELEVANT_VERBS:
+                continue
+            statement_id = receiver_id or _text(item.get("id"))
+            if statement_id:
+                if statement_id in seen:
+                    continue
+                seen.add(statement_id)
+            source_time = _parse_iso_timestamp(item.get("timestamp"))
+            effective = source_time or received
+            clock = "source" if source_time else "receiver" if received else None
+            # A position is only part of the fallback ID when the source has no ID.
+            identity = ("statement:" + statement_id if statement_id else
+                        f"record:{namespace}:{index}:{line}")
+            records.append(Record(index, "evt-" + _hash(identity), item, effective, clock))
+    records.sort(key=lambda r: (r.time is None, r.time or MIN_TIMESTAMP))
+    return records, invalid
+
+
+def _undated_barriers(records: list[Record]) -> dict[tuple[NotebookScope, str | None], list[int]]:
+    """Index lifecycle records whose only known position is in the JSONL stream."""
+    barriers = defaultdict(list)
+    for record in records:
+        if record.time is not None:
+            continue
+        statement = record.statement
+        verb = statement["verb"]["id"]
+        activity = _mapping(statement.get("object"))
+        activity_type = _definition(activity).get("type")
+        if verb == DELETED and activity_type == CELL_TYPE:
+            cell = _text(activity.get("id"))
+            if cell is None:
+                continue
+        elif verb in NOTEBOOK_BOUNDARIES and activity_type == NOTEBOOK_TYPE:
+            cell = None
+        else:
+            continue
+        context = _mapping(statement.get("context"))
+        scope = _identity(statement, _notebook(statement, activity), _platform(context))
+        if scope is not None:
+            barriers[scope, cell].append(record.position)
+    # Undated records arrive here in JSONL order.
+    return barriers
+
+
+def _between(positions: list[int], start: int, end: int) -> bool:
+    lower, upper = sorted((start, end))
+    index = bisect_right(positions, lower)
+    return index < len(positions) and positions[index] < upper
+
+
+@dataclass
+class ObservationClock:
+    """Cumulative active/idle estimates in the current contiguous clock segment."""
+
+    previous: datetime | None = None
+    basis: str | None = None
+    segment: int = 0
+    active: int = 0
+    idle: int = 0
+
+    def observe(self, record: Record) -> TimeMark:
+        if record.clock != self.basis:
+            self.segment += 1
+            self.basis = record.clock
+            self.active = self.idle = 0
+        elif record.time is not None and self.previous is not None:
+            gap = (record.time - self.previous) // MICROSECOND
+            active = min(gap, IDLE_THRESHOLD_SECONDS * MICROSECONDS_PER_SECOND)
+            self.active += active
+            self.idle += gap - active
+        self.previous = record.time
+        return self.segment, self.active, self.idle
+
+
+def _fix_link(error: dict, success: dict, before: str | None, after: str | None,
+              start: TimeMark, end: TimeMark) -> dict:
+    active = idle = None
+    shared_receipt = (error["timestampSource"] == "receiver"
+                      and error["timestamp"] == success["timestamp"])
+    if start[0] == end[0] and success["timestamp"] is not None and not shared_receipt:
+        active = (end[1] - start[1]) // MICROSECONDS_PER_SECOND
+        total = (end[1] - start[1] + end[2] - start[2]) // MICROSECONDS_PER_SECOND
+        idle = total - active
+    return {
+        "status": "resolved",
+        "fixEventId": success["eventId"],
+        "resolvedTimestamp": success["timestamp"],
+        "activeTimeToFixSeconds": active,
+        "idleSecondsExcluded": idle,
+        "brokenCode": before,
+        "fixedCode": after,
+        "codeChanged": before != after if before is not None and after is not None else None,
+    }
 
 
 def normalize_juxl_logs(log_file: Path = LOG_FILE) -> dict[str, Any]:
-    """Convert raw juxl JSONL statements into Shared Data Contract v1.1."""
-    raw_records: list[tuple[datetime, dict[str, Any]]] = []
+    """Convert raw or receipt-wrapped JSONL statements to the dashboard session."""
+    namespace = _hash(str(log_file.resolve()))
+    records, invalid = _read_records(log_file, namespace)
+    undated_barriers = _undated_barriers(records)
+    events = []
+    clocks = defaultdict(ObservationClock)
+    pending: dict[NotebookScope, dict[str, list[tuple[dict, str | None, TimeMark, int]]]] = {}
+    unknown_outcomes = 0
 
-    if log_file.exists():
-        with log_file.open("r", encoding="utf-8") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    stmt = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
+    for record in records:
+        statement = record.statement
+        verb = statement["verb"]["id"]
+        activity = _mapping(statement.get("object"))
+        activity_type = _definition(activity).get("type")
+        raw_cell_id = _text(activity.get("id"))
+        cell_id = (raw_cell_id.rstrip("/").rsplit("/", 1)[-1] or None) if raw_cell_id else None
+        notebook = _notebook(statement, activity)
+        platform = _platform(_mapping(statement.get("context")))
+        scope = _identity(statement, notebook, platform)
+        if verb in NOTEBOOK_BOUNDARIES:
+            if scope is not None and activity_type == NOTEBOOK_TYPE:
+                pending.pop(scope, None)
+                clocks.pop(scope, None)
+            continue
+        if verb == DELETED:
+            if scope is not None and raw_cell_id and activity_type == CELL_TYPE:
+                pending.get(scope, {}).pop(raw_cell_id, None)
+            continue
+        if activity_type is not None and activity_type != CELL_TYPE:
+            continue
 
-                verb_id = stmt.get("verb", {}).get("id", "").lower()
-                result = stmt.get("result") if isinstance(stmt.get("result"), dict) else {}
-                res_ext = (
-                    result.get("extensions", {})
-                    if isinstance(result.get("extensions"), dict)
-                    else {}
-                )
-                raw_err = res_ext.get(EXT_ERROR_MSG) or res_ext.get(EXT_CELL_OUTPUT)
-                is_run = verb_id.endswith("/run") or verb_id.endswith("/executed")
+        result = _mapping(statement.get("result"))
+        extensions = _mapping(result.get("extensions"))
+        outputs = _output_items(extensions.get(EXT_CELL_OUTPUT))
+        success = result.get("success")
+        error = None if success is True else _extract_exception(extensions.get(EXT_ERROR_MSG), outputs)
+        if success is not False and success is not True and error is None:
+            unknown_outcomes += 1
+            continue
+        is_error = success is False or error is not None
+        name = error.name if error else None
+        raw_source = _source_code(activity)
+        lines = re.split(r"\r\n|\n|\r", raw_source) if raw_source else []
+        if lines and lines[-1] == "" and raw_source.endswith(("\r", "\n")):
+            lines.pop()
+        line, column, token = _error_location(error, lines)
+        event = {
+            "eventId": record.event_id,
+            "timestamp": format_utc_timestamp(record.time) if record.time is not None else None,
+            "timestampSource": record.clock,
+            "notebookId": _hash(json.dumps([platform, notebook])) if notebook else None,
+            "cellId": cell_id,
+            "executionCount": _execution_count(result, outputs),
+            "outcome": "error" if is_error else "success",
+            "category": DEFAULT_CATEGORY_MAP.get(name, "warning") if is_error else None,
+            "errorType": name,
+            "errorSubPattern": None,
+            "rawMessage": error.message if error else None,
+            "plainExplanation": None,
+            "codeContext": {
+                "sourceLines": lines, "errorLine": line, "columnOffset": column, "faultyToken": token,
+            } if raw_source is not None else None,
+            "variableSnapshot": None,
+            "fixLink": None,
+        }
+        events.append(event)
 
-                if is_run or result.get("success") is False or raw_err:
-                    ts_str = str(stmt.get("timestamp") or datetime.now(timezone.utc).isoformat())
-                    raw_records.append((_parse_iso_timestamp(ts_str), stmt))
-
-    raw_records.sort(key=lambda item: item[0])
-    all_timestamps = [dt for dt, _ in raw_records]
-
-    events: list[dict[str, Any]] = []
-    open_errors_by_cell: dict[str, list[dict[str, Any]]] = {}
-
-    for idx, (dt, stmt) in enumerate(raw_records, start=1):
-        event_id = f"evt-{idx:03d}"
-        iso_ts = _format_iso_z(dt)
-
-        obj = stmt.get("object", {}) if isinstance(stmt.get("object"), dict) else {}
-        raw_cell_id = str(obj.get("id") or f"cell-{idx}")
-        cell_id = raw_cell_id.split("/")[-1]
-
-        obj_ext = obj.get("definition", {}).get("extensions", {})
-        raw_code = str(obj_ext.get(EXT_CELL_CONTENT) or "")
-        source_lines = raw_code.splitlines() if raw_code else []
-
-        result = stmt.get("result") if isinstance(stmt.get("result"), dict) else {}
-        res_ext = (
-            result.get("extensions", {})
-            if isinstance(result.get("extensions"), dict)
-            else {}
-        )
-        raw_err = res_ext.get(EXT_ERROR_MSG) or res_ext.get(EXT_CELL_OUTPUT)
-
-        ename, evalue, tb_lines = _parse_juxl_error_payload(raw_err)
-        is_error = result.get("success") is False or (
-            bool(raw_err) and (ename != "PythonError" or bool(evalue))
-        )
-
+        if scope is None:
+            continue
+        mark = clocks[scope].observe(record)
+        if raw_cell_id is None or cell_id is None:
+            continue
+        by_cell = pending.setdefault(scope, {})
         if is_error:
-            err_line, col_offset, faulty_token = _extract_pointer_from_traceback(
-                tb_lines, source_lines
-            )
-            category = DEFAULT_CATEGORY_MAP.get(ename, "warning")
-            event_obj: dict[str, Any] = {
-                "eventId": event_id,
-                "timestamp": iso_ts,
-                "cellId": cell_id,
-                "executionCount": idx,
-                "outcome": "error",
-                "category": category,
-                "errorType": ename,
-                "errorSubPattern": None,
-                "rawMessage": evalue or "Execution failed.",
-                "plainExplanation": None,
-                "codeContext": (
-                    {
-                        "sourceLines": source_lines,
-                        "errorLine": err_line,
-                        "columnOffset": col_offset,
-                        "faultyToken": faulty_token,
-                    }
-                    if source_lines
-                    else None
-                ),
-                "variableSnapshot": None,
-                "fixLink": None,
-                "_dt": dt,
-            }
-            events.append(event_obj)
-            open_errors_by_cell.setdefault(cell_id, []).append(event_obj)
+            by_cell.setdefault(raw_cell_id, []).append((event, raw_source, mark, record.position))
         else:
-            success_event: dict[str, Any] = {
-                "eventId": event_id,
-                "timestamp": iso_ts,
-                "cellId": cell_id,
-                "executionCount": idx,
-                "outcome": "success",
-                "category": None,
-                "errorType": None,
-                "errorSubPattern": None,
-                "rawMessage": None,
-                "plainExplanation": None,
-                "codeContext": (
-                    {
-                        "sourceLines": source_lines,
-                        "errorLine": None,
-                        "columnOffset": None,
-                        "faultyToken": None,
-                    }
-                    if source_lines
-                    else None
-                ),
-                "variableSnapshot": None,
-                "fixLink": None,
-            }
-            events.append(success_event)
+            for failure, broken, started, position in by_cell.pop(raw_cell_id, []):
+                # There is no common chronology for dated and undated runs.
+                if (failure["timestamp"] is None) != (event["timestamp"] is None):
+                    continue
+                if record.time is not None and (
+                    _between(undated_barriers.get((scope, None), []), position, record.position)
+                    or _between(undated_barriers.get((scope, raw_cell_id), []), position, record.position)
+                ):
+                    continue
+                failure["fixLink"] = _fix_link(failure, event, broken, raw_source, started, mark)
 
-            pending = open_errors_by_cell.pop(cell_id, [])
-            for err_evt in pending:
-                active_sec, idle_sec = _compute_active_seconds(
-                    err_evt["_dt"], dt, all_timestamps
-                )
-                broken_lines = (
-                    err_evt["codeContext"]["sourceLines"]
-                    if err_evt.get("codeContext")
-                    else []
-                )
-                err_evt["fixLink"] = {
-                    "status": "resolved",
-                    "fixEventId": event_id,
-                    "resolvedTimestamp": iso_ts,
-                    "activeTimeToFixSeconds": active_sec,
-                    "idleSecondsExcluded": idle_sec,
-                    "brokenCode": "\n".join(broken_lines),
-                    "fixedCode": "\n".join(source_lines),
-                }
-
-    for evt in events:
-        evt.pop("_dt", None)
-
-    start_time = (
-        events[0]["timestamp"]
-        if events
-        else _format_iso_z(datetime.now(timezone.utc))
-    )
-    end_time = events[-1]["timestamp"] if events else start_time
-
+    dated = [event["timestamp"] for event in events if event["timestamp"] is not None]
     return {
         "schemaVersion": "1.1",
         "sourceType": "juxl_import",
-        "sessionId": f"session-{start_time[:10]}",
-        "sessionStartTime": start_time,
-        "sessionEndTime": end_time,
+        "sessionId": "session-" + namespace,
+        "sessionStartTime": dated[0] if dated else None,
+        "sessionEndTime": dated[-1] if dated else None,
         "privacyMode": "pseudonymous",
         "events": events,
+        "normalizationWarnings": {
+            "invalidRecords": invalid,
+            "unknownOutcomes": unknown_outcomes,
+        },
     }

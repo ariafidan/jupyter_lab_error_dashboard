@@ -36,13 +36,13 @@ export const AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = ({ events }) => {
         : 100;
 
     // Average active seconds spent fixing resolved errors
-    const totalActiveFixSeconds = resolvedErrors.reduce(
-      (sum, evt) => sum + (evt.fixLink?.activeTimeToFixSeconds ?? 0),
-      0
-    );
+    const measuredFixTimes = resolvedErrors
+      .map(evt => evt.fixLink?.activeTimeToFixSeconds)
+      .filter((seconds): seconds is number => typeof seconds === 'number');
     const avgActiveFixSeconds =
-      resolvedErrors.length > 0
-        ? Math.round(totalActiveFixSeconds / resolvedErrors.length)
+      measuredFixTimes.length > 0
+        ? Math.round(measuredFixTimes.reduce((sum, seconds) => sum + seconds, 0) /
+                     measuredFixTimes.length)
         : null;
 
     // Count occurrences of each Python exception type (e.g., NameError: 2)

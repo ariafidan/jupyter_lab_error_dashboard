@@ -103,11 +103,8 @@ export const ErrorDetailView: React.FC<ErrorDetailViewProps> = ({
           {/* Header Row: Error Type Title + Resolution Status Pill */}
           <div className="jp-ErrorDashboard-detailHeader">
             <h3>
-              {isSuccess
-                ? `Run #${event.executionCount}: Cell Executed Cleanly`
-                : `Run #${event.executionCount}: ${
-                    event.errorType ?? 'Python Error'
-                  }`}
+              {event.executionCount === null ? '' : `Run #${event.executionCount}: `}
+              {isSuccess ? 'Cell Executed Cleanly' : event.errorType ?? 'Python Error'}
             </h3>
 
             {!isSuccess && (
@@ -119,7 +116,9 @@ export const ErrorDetailView: React.FC<ErrorDetailViewProps> = ({
                 }`}
               >
                 {event.fixLink?.status === 'resolved'
-                  ? `✓ Resolved in ${event.fixLink.activeTimeToFixSeconds}s`
+                  ? event.fixLink.activeTimeToFixSeconds === null
+                    ? 'Resolved'
+                    : `✓ Resolved in ${event.fixLink.activeTimeToFixSeconds}s`
                   : 'Unresolved'}
               </span>
             )}
@@ -176,31 +175,41 @@ export const ErrorDetailView: React.FC<ErrorDetailViewProps> = ({
           {!isSuccess && event.fixLink?.status === 'resolved' && (
             <div className="jp-ErrorDashboard-card jp-ErrorDashboard-resolvedCard">
               <h4>
-                How You Fixed This (Active Time:{' '}
-                {event.fixLink.activeTimeToFixSeconds}s)
+                Next Successful Run
+                {event.fixLink.activeTimeToFixSeconds === null
+                  ? ''
+                  : ` (Estimated active time: ${event.fixLink.activeTimeToFixSeconds}s)`}
               </h4>
 
-              <div className="jp-ErrorDashboard-diffGrid">
-                {/* Left Column: Broken Code from the Failed Run */}
-                <div>
-                  <span className="jp-ErrorDashboard-diffLabel">
-                    ❌ Broken Code (Run #{event.executionCount})
-                  </span>
-                  <pre className="jp-ErrorDashboard-codeBlock">
-                    {event.fixLink.brokenCode || '(empty cell)'}
-                  </pre>
-                </div>
+              {event.fixLink.codeChanged === false ? (
+                <p>The cell source was unchanged.</p>
+              ) : (
+                <div className="jp-ErrorDashboard-diffGrid">
+                  {/* Left Column: Broken Code from the Failed Run */}
+                  <div>
+                    <span className="jp-ErrorDashboard-diffLabel">
+                      Source at Failed Run
+                    </span>
+                    <pre className="jp-ErrorDashboard-codeBlock">
+                      {event.fixLink.brokenCode === null
+                        ? '(source unavailable)'
+                        : event.fixLink.brokenCode || '(empty cell)'}
+                    </pre>
+                  </div>
 
-                {/* Right Column: Fixed Code from the Subsequent Successful Run */}
-                <div>
-                  <span className="jp-ErrorDashboard-diffLabel">
-                    ✅ Fixed Code
-                  </span>
-                  <pre className="jp-ErrorDashboard-codeBlock">
-                    {event.fixLink.fixedCode || '(empty cell)'}
-                  </pre>
+                  {/* Right Column: Fixed Code from the Subsequent Successful Run */}
+                  <div>
+                    <span className="jp-ErrorDashboard-diffLabel">
+                      Source at Successful Run
+                    </span>
+                    <pre className="jp-ErrorDashboard-codeBlock">
+                      {event.fixLink.fixedCode === null
+                        ? '(source unavailable)'
+                        : event.fixLink.fixedCode || '(empty cell)'}
+                    </pre>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           )}
         </div>

@@ -91,13 +91,13 @@ This contract defines the unified JSON schema consumed by the dashboard, regardl
 | `schemaVersion`             | `string`             | **Required** | Contract version (`"1.1"`).                                                                                                       |
 | `sourceType`                | `string`             | **Required** | `"juxl_import"`, `"direct_capture"`, or `"hybrid"`.                                                                               |
 | `sessionId`                 | `string`             | **Required** | Unique session identifier.                                                                                                        |
-| `events`                    | `Array<Event>`       | **Required** | Chronologically sorted array of both `error` and `success` cell runs (needed for the Timeline and Past Solutions).                |
+| `events` | `Array<Event>` | **Required** | Observed error and success runs. Dated runs sort ascending, followed by undated runs in source order. |
 | `events[].eventId`          | `string`             | **Required** | Unique event ID.                                                                                                                  |
-| `events[].timestamp`        | `string`             | **Required** | ISO-8601 timestamp (`YYYY-MM-DDTHH:mm:ssZ`).                                                                                      |
-| `events[].cellId`           | `string`             | **Required** | Jupyter cell ID or index label.                                                                                                   |
+| `events[].timestamp` | `string \| null` | **Required** | ISO-8601 UTC event time, with optional fractional seconds. Null when timing was unavailable. |
+| `events[].cellId` | `string \| null` | **Required** | Recorded Jupyter cell ID. Null when the source provides no identity. |
 | `events[].outcome`          | `string`             | **Required** | `"error"` or `"success"` (enables green success markers & resolution arcs on the timeline).                                       |
 | `events[].category`         | `string \| null`     | Conditional  | Required if `outcome === "error"`: `"critical"` (🔴), `"warning"` (🟡), or `"hint"` (🔵). `null` if `success`.                    |
-| `events[].errorType`        | `string \| null`     | Conditional  | Required if `outcome === "error"` (e.g., `"KeyError"`, `"SyntaxError"`). Used to look up hover tooltips and group Past Solutions. |
+| `events[].errorType` | `string \| null` | Conditional | Recorded exception type if available. Null for successful runs and errors with an unknown exception type. |
 | `events[].errorSubPattern`  | `string \| null`     | Optional     | Fine-grained cause tag (e.g., `"missing_colon"`, `"dict_key_not_found"`) for sharper past-solution matching.                      |
 | `events[].rawMessage`       | `string \| null`     | Conditional  | Python exception message when `outcome === "error"`.                                                                              |
 | `events[].plainExplanation` | `string \| null`     | Optional     | Custom explanation; if `null`, frontend falls back to `error_catalog.json`.                                                       |
@@ -131,15 +131,26 @@ To guarantee instant hover tooltips without external APIs or Juxl metadata, Mega
 
 ## 4. Ordering, Missing Values & Error Handling
 
-- **Chronological Ordering:** `events[]` must be sorted ascending by `timestamp`.
-- **Idle Gap Detection:** If `timestamp[i] - timestamp[i-1] > 120 seconds`, the timeline renders a visual break marker and excludes idle time from `activeTimeToFixSeconds`.
+- **Chronological Ordering:** Dated runs appear in ascending timestamp order. Undated runs follow in source order.
+- **Idle Gap Detection:** In Juxl imports, gaps over 120 seconds between compatible run observations contribute only their first 120 seconds to the active-time estimate.
 - **Graceful Degradation (Juxl-Only Records):** If an imported Juxl xAPI record lacks `codeContext.sourceLines` or `variableSnapshot`, the record remains valid; `CategorizedPastSolutionsView` simply omits entries without `brokenCode`/`fixedCode` diffs rather than showing empty cards.
 - **Invalid Input Handling:** Malformed JSON files show a non-blocking banner and preserve the previous valid session state.
 
-### Missing Values & Proposed Fields (Not Yet Supplied)
+### Juxl capture and missing data
 
-- **Missing Optional Fields:** If `codeContext`, `variableSnapshot`, or `fixLink` are `null` or omitted, the record is still valid. The UI displays explicit fallback messages (see `interaction-rules.md`).
-- **Proposed Fields (Phase 2 — Optional Enhancements):**
-  - `variableSnapshot` (requires runtime kernel hook; currently mocked or `null` in raw xAPI logs).
-  - `suggestedFixCode` (populated from linked resolution diffs or static catalog examples).
-  - `badgesEarned` (calculated across multi-session history).
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `sessionStartTime`, `sessionEndTime` | `string \| null` | Earliest and latest dated run. Both are null when no run has a timestamp. |
+| `events[].timestampSource` | `"source" \| "receiver" \| null` (optional) | A known timestamp came from the statement or the receiver's UTC arrival time. A batch can share one receipt time. |
+| `events[].notebookId` | `string \| null` (optional) | Juxl notebook identity derived from platform and path. |
+| `events[].executionCount` | `number \| null` | Source-provided execution counter when available. |
+| `events[].codeContext` | `object \| null` | Null when source is unavailable. A known empty cell has an empty `sourceLines` array. Location fields may be null. `errorLine` is one-based and `columnOffset` is zero-based in the captured source line. |
+| `events[].fixLink.resolvedTimestamp` | `string \| null` | Effective timestamp of the successful rerun. |
+| `events[].fixLink.activeTimeToFixSeconds`, `idleSecondsExcluded` | `number \| null` | Estimates from comparable observations in one notebook and session scope. Juxl excludes the excess above 120 seconds per gap. |
+| `events[].fixLink.brokenCode`, `fixedCode` | `string \| null` | Exact execution snapshots. Null means missing and an empty string means the cell was empty. |
+| `events[].fixLink.codeChanged` | `boolean \| null` (optional) | Whether two known snapshots differ. Null if either source snapshot is missing. |
+| `normalizationWarnings` | `object` (optional) | Counts of `invalidRecords` and recognized runs with `unknownOutcomes` excluded from the event stream. |
+
+Equal timestamps preserve input order. For undated runs, chronological interpretation is limited to relative file order. The Juxl backend treats a fix link as an observed successful rerun. The link can exist with unchanged source or unknown timing. Previous-solution comparisons require two known, different snapshots.
+
+For planned additions, `suggestedFixCode` would be based on linked source changes or catalog examples, and `badgesEarned` would require multi-session history. Juxl leaves `variableSnapshot` null in the observed setup.
