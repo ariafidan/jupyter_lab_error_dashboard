@@ -9,7 +9,7 @@ from tornado.testing import AsyncHTTPTestCase
 from tornado.web import Application
 
 from jupyter_lab_error_dashboard.routes import setup_route_handlers
-from test_normalizer import FIXTURE
+from test_normalizer import ERROR, FIXTURE, MISSING, statement
 
 
 class EventsTests(AsyncHTTPTestCase):
@@ -53,6 +53,47 @@ class EventsTests(AsyncHTTPTestCase):
         self.assertEqual(session["events"][0]["timestampSource"], "receiver")
         self.assertEqual(session["events"][0]["timestamp"], raw[0]["receivedAt"])
         self.assertIsNone(session["events"][0]["executionCount"])
+
+    def test_events_explain_a_likely_name_typo_from_juxl(self):
+        failed = json.loads(FIXTURE.read_text(encoding="utf-8").splitlines()[0])
+        self.assertEqual(self.post(failed).code, 200)
+        event, = self.events()["events"]
+        self.assertEqual(event["errorType"], "NameError")
+        self.assertEqual(event["rawMessage"], "name 'student_scroe' is not defined")
+        self.assertEqual(event["errorSubPattern"], "name_typo")
+        self.assertIn("Did you mean 'student_score'", event["plainExplanation"])
+
+    def test_events_keep_generic_name_error_when_source_is_inconclusive(self):
+        cases = [
+            ("ambiguous", "share = 1\nshore = 2\nprint(shere)", 3),
+            ("missing source", MISSING, 2),
+            ("missing location", "shore = 1\nprint(shere)", None),
+            ("invalid Python", "%time_it\nshore = 1\nprint(shere)", 3),
+            ("deleted candidate", "shore = 1\ndel shore\nprint(shere)", 3),
+            ("later assignment", "print(shere)\nshore = 1", 1),
+            ("different scope", "shore = 1\ndef f():\n    return shere\nf()", 3),
+            ("conditional assignment", "if False:\n    shore = 1\nprint(shere)", 3),
+            ("unrelated variable", "total = 1\nprint(shere)", 2),
+            ("attribute access", "shore = 1\nprint(obj.shere)", 2),
+            ("stored name", "shore = 1\nshere = call()", 2),
+        ]
+        rows = [
+            statement(
+                cell=str(index), source=source, success=False,
+                extensions={ERROR: {"ename": "NameError", "evalue": "name 'shere' is not defined",
+                                    "line": line}},
+            )
+            for index, (_, source, line) in enumerate(cases)
+        ]
+        self.assertEqual(self.post(rows).code, 200)
+        events = self.events()["events"]
+        self.assertEqual(len(events), len(cases))
+        for (case, _, _), event in zip(cases, events):
+            with self.subTest(case=case):
+                self.assertEqual(event["errorType"], "NameError")
+                self.assertEqual(event["rawMessage"], "name 'shere' is not defined")
+                self.assertIsNone(event["errorSubPattern"])
+                self.assertIsNone(event["plainExplanation"])
 
     def test_receiver_acknowledges_each_statement_with_its_uuid(self):
         statements = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()[:2]]

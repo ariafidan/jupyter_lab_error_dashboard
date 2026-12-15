@@ -12,6 +12,7 @@
  */
 
 import React, { useState } from 'react';
+import errorCatalog from '../error_catalog.json';
 import { DashboardEvent } from '../types';
 
 export interface ErrorDetailViewProps {
@@ -44,6 +45,8 @@ export const ErrorDetailView: React.FC<ErrorDetailViewProps> = ({
   const isSuccess = event.outcome === 'success';
   const sourceLines = event.codeContext?.sourceLines ?? [];
   const errorLine = event.codeContext?.errorLine ?? null;
+  const genericNameError =
+    event.errorType === 'NameError' ? errorCatalog.NameError.shortTooltip : null;
 
   return (
     <div>
@@ -131,6 +134,7 @@ export const ErrorDetailView: React.FC<ErrorDetailViewProps> = ({
               {isSuccess
                 ? 'This cell ran without raising any Python exceptions.'
                 : event.plainExplanation ??
+                  genericNameError ??
                   event.rawMessage ??
                   'An exception occurred while running this cell.'}
             </p>

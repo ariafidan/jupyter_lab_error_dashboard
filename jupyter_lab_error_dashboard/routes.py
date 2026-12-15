@@ -8,6 +8,7 @@ from jupyter_server.auth.decorator import allow_unauthenticated
 from jupyter_server.base.handlers import APIHandler
 from jupyter_server.utils import url_path_join
 
+from .error_analysis import name_typo_hint
 from .normalizer import LOG_FILE, format_utc_timestamp, normalize_juxl_logs
 
 
@@ -25,6 +26,13 @@ class EventsHandler(APIHandler):
         except OSError as exc:
             self.log.exception("Could not read Juxl statements")
             raise tornado.web.HTTPError(500, reason="Could not read Juxl statements") from exc
+        for event in session["events"]:
+            context = event["codeContext"]
+            if event["errorType"] == "NameError" and context is not None:
+                hint = name_typo_hint(event["rawMessage"], context["sourceLines"], context["errorLine"])
+                if hint is not None:
+                    event["errorSubPattern"] = "name_typo"
+                    event["plainExplanation"] = hint
         self.finish(session)
 
 
