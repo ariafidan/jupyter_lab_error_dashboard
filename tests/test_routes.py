@@ -141,6 +141,62 @@ class EventsTests(AsyncHTTPTestCase):
             self.assertIsNone(event["errorSubPattern"])
             self.assertIsNone(event["plainExplanation"])
 
+    def test_events_explain_expected_block_from_juxl(self):
+        failed = json.loads(FIXTURE.read_text(encoding="utf-8").splitlines()[6])
+        self.assertEqual(self.post(failed).code, 200)
+        event, = self.events()["events"]
+        self.assertEqual(event["errorType"], "IndentationError")
+        self.assertEqual(event["codeContext"]["errorLine"], 2)
+        self.assertEqual(event["errorSubPattern"], "expected_indented_block")
+        self.assertEqual(
+            event["plainExplanation"],
+            "Start the block one indentation level deeper than the 'def' header on line 1.",
+        )
+
+    def test_expected_block_uses_header_line_and_handles_missing_source(self):
+        source = "if ready:\n    for i in items:\n        # comment\n    print(i)"
+        with self.assertRaises(IndentationError) as captured:
+            compile(source, "probe.ipynb", "exec")
+        error = captured.exception
+        rows = [
+            statement(
+                cell=str(index), source=cell_source, success=False,
+                extensions={ERROR: {"ename": "IndentationError", "evalue": str(error),
+                                    "line": error.lineno}},
+            )
+            for index, cell_source in enumerate((source, MISSING))
+        ]
+        self.assertEqual(self.post(rows).code, 200)
+        nested, no_source = self.events()["events"]
+        self.assertEqual(nested["codeContext"]["errorLine"], 4)
+        self.assertEqual(
+            nested["plainExplanation"],
+            "Start the block one indentation level deeper than the 'for' header on line 2.",
+        )
+        self.assertEqual(no_source["errorSubPattern"], "expected_indented_block")
+        self.assertIsNone(no_source["codeContext"])
+        self.assertEqual(
+            no_source["plainExplanation"],
+            "Python expected an indented block. Start the block one indentation level deeper than its header.",
+        )
+
+    def test_other_indentation_errors_keep_generic_explanation(self):
+        rows = [
+            statement(
+                cell=str(index), source="if ready:\n    print(ready)", success=False,
+                extensions={ERROR: {"ename": error, "evalue": message, "line": 2}},
+            )
+            for index, (error, message) in enumerate([
+                ("IndentationError", "unexpected indent"),
+                ("IndentationError", "unindent does not match any outer indentation level"),
+                ("TabError", "inconsistent use of tabs and spaces in indentation"),
+            ])
+        ]
+        self.assertEqual(self.post(rows).code, 200)
+        for event in self.events()["events"]:
+            self.assertIsNone(event["errorSubPattern"])
+            self.assertIsNone(event["plainExplanation"])
+
     def test_receiver_acknowledges_each_statement_with_its_uuid(self):
         statements = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()[:2]]
         statements[1]["id"] = "eeccd67f-e8a9-4cca-bb69-8d262259700a"

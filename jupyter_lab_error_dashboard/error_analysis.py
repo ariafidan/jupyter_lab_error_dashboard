@@ -4,7 +4,12 @@ import ast
 import re
 
 
-_EXPECTED_COLON = re.compile(r"expected ':'(?: \([^\r\n]+, line [1-9][0-9]*\))?")
+_DIAGNOSTIC_LOCATION = r"(?: \([^\r\n]+, line [1-9][0-9]*\))?"
+_EXPECTED_COLON = re.compile(r"expected ':'" + _DIAGNOSTIC_LOCATION)
+_EXPECTED_BLOCK = re.compile(
+    r"expected an indented block(?: after [^()\r\n]+ on line (?P<header_line>[1-9][0-9]{0,8}))?"
+    + _DIAGNOSTIC_LOCATION
+)
 _STATEMENT_HEADER = re.compile(
     r"(async[ \t]+(?:def|for|with)|if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b"
 )
@@ -27,6 +32,24 @@ def _missing_colon_hint(
         return f"Python expected a colon (:) at the end of the header on line {error_line}."
     keyword = " ".join(header[1].split())
     return f"The '{keyword}' header on line {error_line} needs a colon (:) at the end."
+
+
+def _expected_block_hint(
+    message: str | None, source_lines: list[str], error_line: int | None
+) -> str | None:
+    diagnostic = _EXPECTED_BLOCK.fullmatch(message or "")
+    if diagnostic is None:
+        return None
+
+    # Python can report the first unindented statement several lines after its header.
+    header_line = int(diagnostic["header_line"] or 0)
+    if 1 <= header_line <= len(source_lines) and (error_line is None or header_line <= error_line):
+        header = _STATEMENT_HEADER.match(source_lines[header_line - 1].lstrip())
+        if header is not None:
+            keyword = " ".join(header[1].split())
+            return f"Start the block one indentation level deeper than the '{keyword}' header on line {header_line}."
+
+    return "Python expected an indented block. Start the block one indentation level deeper than its header."
 
 
 def name_typo_hint(
@@ -101,6 +124,7 @@ def _one_spelling_edit(original: str, candidate: str) -> bool:
 _ERROR_HINTS = {
     "NameError": ("name_typo", name_typo_hint),
     "SyntaxError": ("missing_colon", _missing_colon_hint),
+    "IndentationError": ("expected_indented_block", _expected_block_hint),
 }
 
 

@@ -46,7 +46,9 @@ export const ErrorDetailView: React.FC<ErrorDetailViewProps> = ({
   const sourceLines = event.codeContext?.sourceLines ?? [];
   const errorLine = event.codeContext?.errorLine ?? null;
   const genericExplanation =
-    event.errorType === 'NameError' || event.errorType === 'SyntaxError'
+    event.errorType === 'NameError' ||
+    event.errorType === 'SyntaxError' ||
+    event.errorType === 'IndentationError'
       ? errorCatalog[event.errorType].shortTooltip
       : null;
 
