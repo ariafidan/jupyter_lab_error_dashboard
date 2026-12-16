@@ -106,7 +106,7 @@ Whenever you return to work on the project, open `cmd` inside the repository fol
 jupyter lab
 ```
 
-_(Tip: If browser caching hides newly built extensions after a rebuild, press `Ctrl + Shift + R` in your browser to perform a hard refresh)._
+_(Tip: If browser caching hides newly built extensions after a rebuild, press `Ctrl + Shift + R` in the browser to perform a hard refresh)._
 
 ---
 
@@ -130,9 +130,9 @@ pip install copier jinja2-time
 copier copy --trust gh:jupyterlab/extension-template .
 ```
 
-### 3. Install and Link your Extension in Dev Mode
+### 3. Install and Link the Extension in Dev Mode
 
-Your JupyterLab frontend-and-server extension template is now generated. Next, link it to your .venv in editable development mode so JupyterLab loads both your React frontend and your Python server extension.
+The JupyterLab frontend-and-server extension template is now generated. Next, link it to the .venv in editable development mode so JupyterLab loads both the React frontend and the Python server extension.
 
 ```cmd
 pip install -e .
@@ -150,7 +150,7 @@ jupyter labextension list
 Expected output:
 
 - Under jupyter server extension list: jupyter_lab_error_dashboard enabled OK
-- Under jupyter labextension list: jupyter_lab_error_dashboard v0.1.0 enabled OK (alongside your @juxl/* extensions).
+- Under jupyter labextension list: jupyter_lab_error_dashboard v0.1.0 enabled OK (alongside the @juxl/* extensions).
 
 ### Actual Status:
 
@@ -162,7 +162,21 @@ Expected output:
 
 What can be used as an alternative to AST(Abstract Syntax Tree used to inspect the stucture of a student's code safely without executing i. It is used for Static Linting, MameError Help, SyntaxError Detection and Generating Fix Previews ) ???
 
-- Possible Solution: "Python 3.11's built-in error pointers + error_catalog.json": Already give you exact line/column numbers and clear explanations without touching ast.
+
+**Possible solution: Runtime Traceback Parsing + Pedagogical Error Catalog (Alternative to AST)**
+
+Rather than statically parsing student code with Python’s ast module, we built a lightweight three-part pipeline:
+
+1. Runtime Traceback & Line-Pointer Extraction (normalizer.py & live_capture.ts): Extracts the exact exception type, error message, and faulty line number directly from Python 3.11’s native runtime tracebacks and @juxl/logging xAPI outputs.
+2. Static Pedagogical Mapping (error_catalog.json): Maps each extracted exception type to curated plain-language explanations, traffic-light severity tiers, vocabulary definitions, debugging checklists, and safe Before/After code patterns.
+3. Cell-Level Execution Diffing (fixLink): Pairs each failed cell execution with the learner’s next successful run on that same cell to surface their own real brokenCode vs. fixedCode diff.
+
+**Why This Approach Is Better Than ast for Our Use Case**:
+
+* Handles Broken & Incomplete Code (SyntaxError): ast.parse() crashes immediately on syntax or indentation errors—precisely when beginners need help most—whereas runtime traceback parsing captures and explains syntax errors reliably.
+* Catches Runtime & Data Errors: Many beginner errors (KeyError, IndexError, ZeroDivisionError, ValueError, TypeError) depend on runtime variable values that static AST inspection cannot see.
+* Zero Spoiler Risk & Higher Pedagogical Value: Auto-generating fixes via AST risks giving wrong hints or revealing homework answers; comparing the student's own failed run against their successful fix reinforces self-guided debugging.
+* Lower Complexity & Faster Maintenance: Eliminates brittle AST tree-walking logic while keeping all beginner explanations centralized in an editable JSON catalog for easy iteration with Emily and Tristan.
 
 
 10.12.2026
@@ -178,7 +192,7 @@ What can be used as an alternative to AST(Abstract Syntax Tree used to inspect t
 * Verify the Normalizer Setup
 
 • POST /jupyter-lab-error-dashboard/xapi/statements (routes.py): Continues receiving live @juxl/logging statements into juxl_logs/raw_statements.jsonl.
-• GET /jupyter-lab-error-dashboard/events (routes.py -> normalizer.py): Serves normalized JSON output directly in your browser at http://localhost:8888/jupyter-lab-error-dashboard/events (or via python -c "from pathlib import Path; from jupyter_lab_error_dashboard.normalizer import normalize_juxl_logs; print(normalize_juxl_logs(Path('juxl_logs/raw_statements.jsonl')))").
+• GET /jupyter-lab-error-dashboard/events (routes.py -> normalizer.py): Serves normalized JSON output directly in the browser at http://localhost:8888/jupyter-lab-error-dashboard/events (or via python -c "from pathlib import Path; from jupyter_lab_error_dashboard.normalizer import normalize_juxl_logs; print(normalize_juxl_logs(Path('juxl_logs/raw_statements.jsonl')))").
 
 * **xAPI Log Normalizer (`normalizer.py`)**: Parses Juxl xAPI statements, extracts cell IDs, source code, and error messages, pairs errors with subsequent successful runs on the same cell, and excludes idle pauses (`>= 5 min`) from active time-to-fix calculations.
 
@@ -194,7 +208,7 @@ routes.py attaches custom URL endpoints to JupyterLab's Tornado web server so ex
 	* routes.py accepts those statements (bypassing XSRF/CORS blocks for local logging) and appends each JSON object as a new line in juxl_logs/raw_statements.jsonl.
 
 * GET /jupyter-lab-error-dashboard/events (EventsHandler):
-	* Serves clean session data to any client (your React UI later, or your browser/curl while testing with Dicle).
+	* Serves clean session data to any client (the React UI later, or the browser/curl while testing with Dicle).
 	* When requested, it passes juxl_logs/raw_statements.jsonl into normalizer.py and returns the resulting structured JSON over HTTP.
 
 2. **normalizer.py — The xAPI Log Translator & Fix-Pairer**
@@ -211,8 +225,40 @@ file into the data contract's format:
 
 ![alt text](image.png)
 
+### 2.2 How Errors Are Captured After a Student Runs Code
+
+When a student writes Python code in a JupyterLab cell and presses Shift + Enter, errors are captured through two independent pipelines that both output the exact same schemaVersion: "1.1" event structure:
+
+Path A: Juxl xAPI Logging Pipeline (@juxl/logging → routes.py → normalizer.py)
+
+1. Cell Execution Event: The @juxl/logging JupyterLab extension detects the cell execution and kernel result, packaging it into an xAPI statement (including cell ID, timestamp, cell source code, and any error name/traceback).
+2. HTTP Ingestion (routes.py): @juxl/logging sends a POST request to /jupyter-lab-error-dashboard/xapi/statements, which appends the raw JSON statement to juxl_logs/raw_statements.jsonl.
+3. Normalization & Fix Pairing (normalizer.py): When /jupyter-lab-error-dashboard/events is requested, normalizer.py reads raw_statements.jsonl, extracts the exception type and faulty line, pairs unresolved errors with the next successful run on that same cell (fixLink), and computes active time-to-fix (excluding idle pauses ≥ 5 minutes).
+
+Path B: Direct JupyterLab Execution Capture (src/live_capture.ts)
+
+1. Notebook Signal Listener: live_capture.ts attaches directly to JupyterLab's INotebookTracker and listens to NotebookActions.executed whenever any cell finishes running.
+2. Output Inspection: It inspects the executed cell's outputs—if an error output (ename, evalue, traceback) is present, it extracts the error type, line number, and source lines into a schemaVersion: "1.1" event in browser memory.
+3. Instant Fix Linking: If that same cell previously had an open error and now runs with zero error outputs, live_capture.ts immediately marks the earlier error as resolved and attaches the brokenCode vs. fixedCode diff.
+
+
+
 ## 3. Windows Build, TypeScript 6, & JupyterLab 4.6.4 Fixes
 
-* **TypeScript 6 Compatibility (`tsconfig.json`)**: Added `"moduleResolution": "bundler"`, `"resolveJsonModule": true`, `"skipLibCheck": true`, and `"include": ["src/*", "src/*.json"]` so JSON fixtures compile cleanly without third-party `@jupyterlab/*` declaration conflicts.
+* **TypeScript 6 Compatibility (`tsconfig.json`)**: Added `"moduleResolution": "bundler"`, `"resolveJsonModule": true`, `"skipLibCheck": true`, and `"include": ["src/*", "src/*.json","src/**/*.ts", "src/**/*.tsx"]` so JSON fixtures compile cleanly without third-party `@jupyterlab/*` declaration conflicts.
 * **JupyterLab 4.6.4 Dependency Alignment (`package.json`)**: Updated pinned `"4.0.0"` `@jupyterlab/*` dependencies to `"^4.0.0"` so `jupyter labextension list` validates `jupyter_lab_error_dashboard v0.1.0 enabled ok`.
 * **Editable Install & Linking**: Installed `hatchling`, `hatch-jupyter-builder`, `hatch-nodejs-version`, and `editables` into `.venv` and linked both the server extension and prebuilt labextension in development mode.
+
+## 4. Megane (live capture, dashboard layout, error detail view, analytics) & Dicle (Debugging Assistant(rules, concepts), timeline, past solutions)
+
+1. Step 1: the Dashboard Layout Shell (src/dashboard_layout.tsx) + Types (src/types.ts)
+	* Sets up the responsive 4-zone layout (Header, Dicle's Timeline Slot, Traffic-Light Filter Bar, and Split-Panel Workspace) with clean plug-in slots where Dicle can later drop in her Timeline, Concepts, Rules, and Past Solutions components.
+
+2. Step 2: the Live Notebook Execution Capture (src/live_capture.ts)
+	* Captures cell executions in real time via INotebookTracker and pairs errors with fixes (fixLink).
+
+3. Step 3: the Error Detail View (src/components/ErrorDetailView.tsx)
+	* Renders the plain-language explanation, line-highlighted code pointer, Before/After fix diff, and a clean slot for Dicle's Concepts & Past Solutions tabs.
+
+4. Step 4: the Student Analytics Drawer (src/components/AnalyticsDrawer.tsx)
+	* Computes total runs, resolution rate, average active time to fix, and recurring error stats.
