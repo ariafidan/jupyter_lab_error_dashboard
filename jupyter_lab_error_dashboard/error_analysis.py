@@ -1,7 +1,7 @@
 """Explain selected Python errors using their recorded diagnostics and source."""
 
 import ast
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 import re
 
 
@@ -15,6 +15,10 @@ _STATEMENT_HEADER = re.compile(
     r"(async[ \t]+(?:def|for|with)|if|elif|else|for|while|def|class|try|except|finally|with|match|case)\b"
 )
 _UNDEFINED_NAME = re.compile(r"name '([^']+)' is not defined")
+_FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+_FOR_LOOPS = (ast.For, ast.AsyncFor)
+_LOOPS = (*_FOR_LOOPS, ast.While)
+_REFERENCE_STATEMENTS = (ast.Expr, ast.Assign, ast.AnnAssign, ast.AugAssign, ast.Return)
 _LOCAL_SCOPES = (
     ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp,
 )
@@ -70,38 +74,116 @@ def name_typo_hint(
     except (SyntaxError, ValueError, RecursionError):
         return None
 
-    earlier_names = set()
-    for stmt in tree.body:
-        if stmt.end_lineno >= error_line:
-            # Restrict the hint to a reference in a simple module-level statement.
-            if not isinstance(stmt, (ast.Expr, ast.Assign, ast.AnnAssign)):
-                return None
-            nodes = list(ast.walk(stmt))
-            if any(isinstance(node, _LOCAL_SCOPES) for node in nodes):
-                return None
-            if not any(
-                isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
-                and node.id == missing and node.lineno == error_line
-                for node in nodes
-            ):
-                return None
-            break
-
-        if isinstance(stmt, ast.Assign):
-            earlier_names.update(target.id for target in stmt.targets if isinstance(target, ast.Name))
-        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None and isinstance(stmt.target, ast.Name):
-            earlier_names.add(stmt.target.id)
-        elif isinstance(stmt, ast.Delete):
-            earlier_names.difference_update(target.id for target in stmt.targets if isinstance(target, ast.Name))
-    else:
+    earlier_names = _names_at_reference(tree.body, set(), missing, error_line)
+    if earlier_names is None or missing in earlier_names:
         return None
 
-    if missing in earlier_names:
-        return None
     matches = [name for name in earlier_names if _one_spelling_edit(missing, name)]
     if len(matches) != 1:
         return None
-    return f"Python couldn't find '{missing}'. Did you mean '{matches[0]}', assigned earlier in this cell?"
+    return f"Python couldn't find '{missing}'. Did you mean '{matches[0]}'?"
+
+
+def _names_at_reference(
+    statements: list[ast.stmt], names: set[str], missing: str, line: int
+) -> set[str] | None:
+    """Follow the suite containing the reference and collect bindings before it."""
+    for stmt in statements:
+        if stmt.end_lineno < line:
+            names.difference_update(_deleted_names([stmt]))
+            names.update(_statement_bindings(stmt))
+            continue
+        if stmt.lineno > line:
+            break
+
+        if isinstance(stmt, _FUNCTIONS) and _contains_line(stmt.body, line):
+            args = stmt.args
+            parameters = {arg.arg for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs]}
+            parameters.update(arg.arg for arg in (args.vararg, args.kwarg) if arg is not None)
+            outer_names = {
+                name
+                for node in _scope_nodes(stmt.body)
+                if isinstance(node, (ast.Global, ast.Nonlocal))
+                for name in node.names
+            }
+            visible = _names_at_reference(stmt.body, parameters, missing, line)
+            return visible.difference(outer_names) if visible is not None else None
+
+        if isinstance(stmt, (ast.If, *_LOOPS)):
+            if isinstance(stmt, ast.While):
+                # The condition can run again after a name has been deleted.
+                names.difference_update(_deleted_names(stmt.body))
+            condition = stmt.iter if isinstance(stmt, _FOR_LOOPS) else stmt.test
+            if _reads_name(condition, missing, line):
+                return names
+            if isinstance(stmt, _FOR_LOOPS):
+                names.difference_update(_deleted_names(stmt.body))
+            if _contains_line(stmt.body, line):
+                if isinstance(stmt, _FOR_LOOPS):
+                    names.update(_target_names([stmt.target]))
+                return _names_at_reference(stmt.body, names, missing, line)
+            if _contains_line(stmt.orelse, line):
+                return _names_at_reference(stmt.orelse, names, missing, line)
+
+        if isinstance(stmt, _REFERENCE_STATEMENTS) and _reads_name(stmt, missing, line):
+            return names
+        break
+    return None
+
+
+def _contains_line(statements: list[ast.stmt], line: int) -> bool:
+    return bool(statements and statements[0].lineno <= line <= statements[-1].end_lineno)
+
+
+def _reads_name(node: ast.AST, missing: str, line: int) -> bool:
+    nodes = list(ast.walk(node))
+    if any(isinstance(child, _LOCAL_SCOPES) for child in nodes):
+        return False
+    return any(
+        isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load)
+        and child.id == missing and child.lineno == line
+        for child in nodes
+    )
+
+
+def _scope_nodes(statements: list[ast.stmt]) -> Iterator[ast.AST]:
+    pending: list[ast.AST] = list(statements)
+    while pending:
+        node = pending.pop()
+        yield node
+        if not isinstance(node, (*_FUNCTIONS, ast.ClassDef, *_LOCAL_SCOPES)):
+            pending.extend(ast.iter_child_nodes(node))
+
+
+def _deleted_names(statements: list[ast.stmt]) -> set[str]:
+    return {
+        node.id for node in _scope_nodes(statements)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Del)
+    }
+
+
+def _target_names(targets: list[ast.expr]) -> set[str]:
+    names = set()
+    pending = list(targets)
+    while pending:
+        target = pending.pop()
+        if isinstance(target, ast.Name):
+            names.add(target.id)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            pending.extend(target.elts)
+        elif isinstance(target, ast.Starred):
+            pending.append(target.value)
+    return names
+
+
+def _statement_bindings(stmt: ast.stmt) -> set[str]:
+    if isinstance(stmt, ast.Assign):
+        return _target_names(stmt.targets)
+    if isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+        return _target_names([stmt.target])
+    if isinstance(stmt, _FUNCTIONS):
+        return {stmt.name}
+    return set()
 
 
 def _one_spelling_edit(original: str, candidate: str) -> bool:
@@ -221,6 +303,23 @@ def _zero_division_hint(
     return f"'{divisor}' evaluated to zero. Check it before performing the calculation."
 
 
+_OTHER_INDENTATION_HINTS = {
+    ("IndentationError", "unexpected indent"): (
+        "unexpected_indent",
+        "Python found extra indentation{location}. Align the statement with others in the same block.",
+    ),
+    ("IndentationError", "unindent does not match any outer indentation level"): (
+        "inconsistent_dedent",
+        "The indentation{location} does not match an enclosing block. "
+        "Align the statement with the block it belongs to.",
+    ),
+    ("TabError", "inconsistent use of tabs and spaces in indentation"): (
+        "mixed_tabs_and_spaces",
+        "Python found inconsistent tabs and spaces{location}. Use spaces consistently for indentation.",
+    ),
+}
+
+
 _ERROR_HINTS = {
     "NameError": ("name_typo", name_typo_hint),
     "SyntaxError": ("missing_colon", _missing_colon_hint),
@@ -235,6 +334,14 @@ def explain_error(
     error_type: str | None, message: str | None, source_lines: list[str], error_line: int | None
 ) -> tuple[str, str] | None:
     """Return a sub-pattern and explanation when a supported rule applies."""
+    if error_type in {"IndentationError", "TabError"}:
+        diagnostic = re.sub(_DIAGNOSTIC_LOCATION + r"$", "", message or "")
+        other_indentation = _OTHER_INDENTATION_HINTS.get((error_type, diagnostic))
+        if other_indentation is not None:
+            sub_pattern, template = other_indentation
+            location = f" on line {error_line}" if error_line and 1 <= error_line <= len(source_lines) else ""
+            return sub_pattern, template.format(location=location)
+
     rule = _ERROR_HINTS.get(error_type)
     if rule is None:
         return None

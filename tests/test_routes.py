@@ -63,6 +63,41 @@ class EventsTests(AsyncHTTPTestCase):
         self.assertEqual(event["errorSubPattern"], "name_typo")
         self.assertIn("Did you mean 'student_score'", event["plainExplanation"])
 
+    def test_events_explain_name_typos_in_functions_and_nested_loops(self):
+        cases = [
+            ("def average():\n    count = 2\n    return coutn", 3, "coutn", "count"),
+            ("def outer():\n    def inner(score):\n        return scroe", 3, "scroe", "score"),
+            ("async def collect(students):\n    return studnets", 2, "studnets", "students"),
+            (
+                "for group in groups:\n    for student, score in group:\n        print(studnet)",
+                3, "studnet", "student",
+            ),
+            (
+                "def summarize(groups):\n    for group in groups:\n        for item in group:\n"
+                "            points = 10\n            print(pionts)",
+                5, "pionts", "points",
+            ),
+            (
+                "while active:\n    if report:\n        total = 0\n        print(toatl)",
+                4, "toatl", "total",
+            ),
+        ]
+        rows = [
+            statement(
+                cell=str(index), source=source, success=False,
+                extensions={ERROR: {"ename": "NameError", "evalue": f"name '{missing}' is not defined",
+                                    "line": line}},
+            )
+            for index, (source, line, missing, _) in enumerate(cases)
+        ]
+        self.assertEqual(self.post(rows).code, 200)
+        events = self.events()["events"]
+        self.assertEqual(len(events), len(cases))
+        for event, (source, _, _, candidate) in zip(events, cases):
+            with self.subTest(source=source):
+                self.assertEqual(event["errorSubPattern"], "name_typo")
+                self.assertIn(f"Did you mean '{candidate}'", event["plainExplanation"])
+
     def test_events_keep_generic_name_error_when_source_is_inconclusive(self):
         cases = [
             ("ambiguous", "share = 1\nshore = 2\nprint(shere)", 3),
@@ -70,6 +105,12 @@ class EventsTests(AsyncHTTPTestCase):
             ("missing location", "shore = 1\nprint(shere)", None),
             ("invalid Python", "%time_it\nshore = 1\nprint(shere)", 3),
             ("deleted candidate", "shore = 1\ndel shore\nprint(shere)", 3),
+            ("sibling branch", "if ready:\n    shore = 1\nelse:\n    print(shere)", 4),
+            ("loop may never run", "for shore in items:\n    pass\nprint(shere)", 3),
+            ("loop else", "for shore in items:\n    pass\nelse:\n    print(shere)", 4),
+            ("deleted in an earlier iteration", "shore = 1\nwhile ready:\n    print(shere)\n    del shore", 3),
+            ("global declaration", "def f():\n    global shore\n    shore = 1\n    return shere", 4),
+            ("conditional deletion", "shore = 1\nif ready:\n    del shore\nprint(shere)", 4),
             ("later assignment", "print(shere)\nshore = 1", 1),
             ("different scope", "shore = 1\ndef f():\n    return shere\nf()", 3),
             ("conditional assignment", "if False:\n    shore = 1\nprint(shere)", 3),
@@ -180,22 +221,32 @@ class EventsTests(AsyncHTTPTestCase):
             "Python expected an indented block. Start the block one indentation level deeper than its header.",
         )
 
-    def test_other_indentation_errors_keep_generic_explanation(self):
-        rows = [
-            statement(
-                cell=str(index), source="if ready:\n    print(ready)", success=False,
-                extensions={ERROR: {"ename": error, "evalue": message, "line": 2}},
-            )
-            for index, (error, message) in enumerate([
-                ("IndentationError", "unexpected indent"),
-                ("IndentationError", "unindent does not match any outer indentation level"),
-                ("TabError", "inconsistent use of tabs and spaces in indentation"),
-            ])
+    def test_events_explain_unexpected_indent_dedent_and_tab_errors(self):
+        cases = [
+            ("def show():\n    print(1)\n        print(2)", "unexpected_indent", "extra indentation"),
+            ("if ready:\n    print(1)\n  print(2)", "inconsistent_dedent", "enclosing block"),
+            ("if ready:\n\tprint(1)\n        print(2)", "mixed_tabs_and_spaces", "tabs and spaces"),
         ]
+        rows = []
+        for index, (source, _, _) in enumerate(cases):
+            with self.assertRaises(IndentationError) as captured:
+                compile(source, "probe.ipynb", "exec")
+            error = captured.exception
+            rows.append(statement(
+                cell=str(index), source=source, success=False,
+                extensions={ERROR: {"ename": type(error).__name__, "evalue": str(error),
+                                    "line": error.lineno}},
+            ))
+
         self.assertEqual(self.post(rows).code, 200)
-        for event in self.events()["events"]:
-            self.assertIsNone(event["errorSubPattern"])
-            self.assertIsNone(event["plainExplanation"])
+        events = self.events()["events"]
+        self.assertEqual(len(events), len(cases))
+        for event, (source, pattern, message) in zip(events, cases):
+            with self.subTest(source=source):
+                self.assertEqual(event["errorSubPattern"], pattern)
+                self.assertEqual(event["codeContext"]["errorLine"], 3)
+                self.assertIn("on line 3", event["plainExplanation"])
+                self.assertIn(message, event["plainExplanation"])
 
     def test_events_explain_index_key_and_zero_division_errors(self):
         cases = [
