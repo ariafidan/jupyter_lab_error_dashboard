@@ -1,6 +1,7 @@
 """Explain selected Python errors using their recorded diagnostics and source."""
 
 import ast
+from collections.abc import Callable
 import re
 
 
@@ -121,10 +122,112 @@ def _one_spelling_edit(original: str, candidate: str) -> bool:
     return shorter[first_difference:] == longer[first_difference + 1:]
 
 
+def _expression_on_error_line(
+    source_lines: list[str], error_line: int | None,
+    select: Callable[[ast.expr], ast.expr | None],
+) -> str | None:
+    """Return a short source expression when exactly one candidate matches."""
+    if error_line is None or not 1 <= error_line <= len(source_lines):
+        return None
+
+    source = "\n".join(source_lines)
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError):
+        return None
+
+    matches = [
+        expression
+        for node in ast.walk(tree)
+        if isinstance(node, ast.expr) and node.lineno <= error_line <= node.end_lineno
+        if (expression := select(node)) is not None
+    ]
+    if len(matches) != 1:
+        return None
+    segment = ast.get_source_segment(source, matches[0])
+    if segment is None or len(segment) > 80 or not segment.isprintable():
+        return None
+    return segment
+
+
+_SEQUENCE_INDEX_MESSAGES = {
+    "list index out of range",
+    "list assignment index out of range",
+    "tuple index out of range",
+    "string index out of range",
+}
+
+
+def _index_hint(
+    message: str | None, source_lines: list[str], error_line: int | None
+) -> str | None:
+    if message not in _SEQUENCE_INDEX_MESSAGES:
+        return None
+
+    lookup = _expression_on_error_line(
+        source_lines, error_line,
+        lambda node: node if isinstance(node, ast.Subscript) and not isinstance(node.slice, ast.Slice) else None,
+    )
+    if lookup is None:
+        return None
+    return f"Check '{lookup}'. That position does not exist. Check the sequence length before using the index."
+
+
+def _key_hint(
+    message: str | None, source_lines: list[str], error_line: int | None
+) -> str | None:
+    if not message or not message.startswith(("'", '"')):
+        return None
+
+    def matching_lookup(node: ast.expr) -> ast.expr | None:
+        if isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
+            key = node.slice
+            if isinstance(key, ast.Constant) and isinstance(key.value, str) and repr(key.value) == message:
+                return node
+        return None
+
+    lookup = _expression_on_error_line(source_lines, error_line, matching_lookup)
+    if lookup is None:
+        return None
+    return f"The key {message} was missing. Check the keys available before using '{lookup}'."
+
+
+_ZERO_DIVISION_OPERATORS = {
+    "division by zero": (ast.Div,),
+    "integer division or modulo by zero": (ast.FloorDiv, ast.Mod),
+    "float division by zero": (ast.Div,),
+    "float floor division by zero": (ast.FloorDiv,),
+    "float modulo": (ast.Mod,),
+    "modulo by zero": (ast.Mod,),
+    "complex division by zero": (ast.Div,),
+}
+
+
+def _zero_division_hint(
+    message: str | None, source_lines: list[str], error_line: int | None
+) -> str | None:
+    operators = _ZERO_DIVISION_OPERATORS.get(message)
+    if operators is None:
+        return None
+
+    divisor = _expression_on_error_line(
+        source_lines, error_line,
+        lambda node: node.right
+        if isinstance(node, ast.BinOp) and isinstance(node.op, operators)
+        else None,
+    )
+    if divisor is None:
+        return None
+    return f"'{divisor}' evaluated to zero. Check it before performing the calculation."
+
+
 _ERROR_HINTS = {
     "NameError": ("name_typo", name_typo_hint),
     "SyntaxError": ("missing_colon", _missing_colon_hint),
     "IndentationError": ("expected_indented_block", _expected_block_hint),
+    "IndexError": ("sequence_index_out_of_range", _index_hint),
+    "KeyError": ("dict_key_not_found", _key_hint),
+    "ZeroDivisionError": ("zero_divisor", _zero_division_hint),
 }
 
 

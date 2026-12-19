@@ -197,6 +197,56 @@ class EventsTests(AsyncHTTPTestCase):
             self.assertIsNone(event["errorSubPattern"])
             self.assertIsNone(event["plainExplanation"])
 
+    def test_events_explain_index_key_and_zero_division_errors(self):
+        cases = [
+            ("IndexError", "list index out of range", "items = []\nitems[0]",
+             "sequence_index_out_of_range", "items[0]"),
+            ("KeyError", "'age'", "student = {}\nstudent['age']",
+             "dict_key_not_found", "student['age']"),
+            ("ZeroDivisionError", "division by zero", "count = 0\naverage = 10 / count",
+             "zero_divisor", "'count' evaluated to zero"),
+            ("ZeroDivisionError", "integer division or modulo by zero",
+             "divisor = 0\nremainder = 10 % divisor", "zero_divisor", "'divisor' evaluated to zero"),
+        ]
+        rows = [
+            statement(
+                cell=str(index), source=source, success=False,
+                extensions={ERROR: {"ename": error, "evalue": message, "line": 2}},
+            )
+            for index, (error, message, source, _, _) in enumerate(cases)
+        ]
+        self.assertEqual(self.post(rows).code, 200)
+        events = self.events()["events"]
+        self.assertEqual(len(events), len(cases))
+        for event, (error, message, _, pattern, explanation) in zip(events, cases):
+            with self.subTest(error=error, message=message):
+                self.assertEqual(event["errorType"], error)
+                self.assertEqual(event["rawMessage"], message)
+                self.assertEqual(event["errorSubPattern"], pattern)
+                self.assertIn(explanation, event["plainExplanation"])
+
+    def test_events_avoid_guessing_the_expression_for_runtime_errors(self):
+        cases = [
+            ("IndexError", "list index out of range", "left[0] + right[0]", 1),
+            ("KeyError", "'age'", "student['name']", 1),
+            ("ZeroDivisionError", "division by zero", "a / b + c / d", 1),
+            ("ZeroDivisionError", "division by zero", MISSING, 1),
+            ("ZeroDivisionError", "division by zero", "a / b", None),
+        ]
+        rows = [
+            statement(
+                cell=str(index), source=source, success=False,
+                extensions={ERROR: {"ename": error, "evalue": message, "line": line}},
+            )
+            for index, (error, message, source, line) in enumerate(cases)
+        ]
+        self.assertEqual(self.post(rows).code, 200)
+        events = self.events()["events"]
+        self.assertEqual(len(events), len(cases))
+        for event in events:
+            self.assertIsNone(event["errorSubPattern"])
+            self.assertIsNone(event["plainExplanation"])
+
     def test_receiver_acknowledges_each_statement_with_its_uuid(self):
         statements = [json.loads(line) for line in FIXTURE.read_text(encoding="utf-8").splitlines()[:2]]
         statements[1]["id"] = "eeccd67f-e8a9-4cca-bb69-8d262259700a"
