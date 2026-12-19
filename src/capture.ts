@@ -12,6 +12,13 @@
  *   and store the `brokenCode` vs. `fixedCode` diff.
  */
 
+/** Extends DashboardEvent with the notebook file path so the right sidebar
+ *  can filter live runs to whichever notebook tab is currently active. */
+export interface LiveDashboardEvent extends DashboardEvent {
+  notebookPath: string;
+}
+
+
 import { CodeCell } from '@jupyterlab/cells';
 import { NotebookActions, INotebookTracker } from '@jupyterlab/notebook';
 import { IOutput } from '@jupyterlab/nbformat';
@@ -37,7 +44,8 @@ const ERROR_CATALOG = rawCatalog as Record<string, CatalogEntry>;
 const IDLE_THRESHOLD_MS = 5 * 60 * 1000;
 
 /** In-memory chronological list of live-captured cell runs */
-const capturedEvents: DashboardEvent[] = [];
+const capturedEvents: LiveDashboardEvent[] = [];
+
 
 /** Maps `cellId` -> unresolved error events waiting for a successful re-run */
 const openErrorsByCell = new Map<string, DashboardEvent[]>();
@@ -126,9 +134,9 @@ function computeActiveTimeToFix(
 }
 
 /** Returns a shallow copy of all live-captured events for the Dashboard UI */
-export function getLiveCapturedEvents(): DashboardEvent[] {
-  return [...capturedEvents];
-}
+// export function getLiveCapturedEvents(): DashboardEvent[] {
+//   return [...capturedEvents];
+// }
 
 /**
  * Part 2: Live Execution Listener & Error-to-Fix Pairing
@@ -149,7 +157,7 @@ let isListenerAttached = false;
  */
 export function attachDirectExecutionListener(
   notebookTracker: INotebookTracker,
-  onEventCaptured: () => void
+  onEventCaptured: ((outcome: any) => void) | undefined
 ): void {
   // Keep `notebookTracker` referenced for future active-notebook scoping
   void notebookTracker;
@@ -160,12 +168,18 @@ export function attachDirectExecutionListener(
   isListenerAttached = true;
 
   NotebookActions.executed.connect((_sender, args) => {
-    const { cell, success } = args;
+    const { cell, notebook, success } = args;
 
     // Only track Python CodeCells (ignore Markdown or Raw cells)
     if (!(cell instanceof CodeCell)) {
       return;
     }
+
+    // Identify which notebook tab executed this cell (e.g. "Untitled.ipynb")
+    const matchingPanel = 
+      notebookTracker.find(panel => panel.content === notebook) ?? notebookTracker.currentWidget;
+
+    const notebookPath = matchingPanel?.context.path ?? 'unknown.ipynb';
 
     const nowMs = Date.now();
     const isoTimestamp = new Date(nowMs).toISOString();
@@ -217,7 +231,7 @@ export function attachDirectExecutionListener(
             : null
       };
 
-      const errorEvent: DashboardEvent = {
+      const errorEvent: LiveDashboardEvent = {
         eventId,
         timestamp: isoTimestamp,
         cellId,
@@ -229,6 +243,7 @@ export function attachDirectExecutionListener(
         rawMessage,
         // Placeholder until Dicle's Rules/Concepts catalog enriches it
         plainExplanation: catalogMatch?.shortTooltip ?? `${errorType}: ${rawMessage}`,
+        notebookPath,
         codeContext,
         variableSnapshot: null,
         fixLink: null
@@ -241,14 +256,14 @@ export function attachDirectExecutionListener(
       existingOpen.push(errorEvent);
       openErrorsByCell.set(cellId, existingOpen);
 
-      onEventCaptured();
+      onEventCaptured?.(errorEvent);
       return;
     }
 
     // =========================================================================
     // CASE B: CELL EXECUTED CLEANLY ('success')
     // =========================================================================
-    const successEvent: DashboardEvent = {
+    const successEvent: LiveDashboardEvent = {
       eventId,
       timestamp: isoTimestamp,
       cellId,
@@ -259,6 +274,7 @@ export function attachDirectExecutionListener(
       errorSubPattern: null,
       rawMessage: null,
       plainExplanation: null,
+      notebookPath,
       codeContext: {
         sourceLines,
         errorLine: null,
@@ -296,7 +312,20 @@ export function attachDirectExecutionListener(
       openErrorsByCell.delete(cellId);
     }
 
-    onEventCaptured();
+    onEventCaptured?.(successEvent);
   });
+}
+
+/**
+ * Returns live-captured events, optionally filtered to a specific notebook
+ * tab path (e.g. "Untitled.ipynb").
+ */
+export function getLiveCapturedEvents(
+  notebookPath?: string | null
+): LiveDashboardEvent[] {
+  if (!notebookPath) {
+    return [...capturedEvents];
+  }
+  return capturedEvents.filter(evt => evt.notebookPath === notebookPath);
 }
 

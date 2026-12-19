@@ -14,7 +14,6 @@
  * - Keeps your components and Dicle's components decoupled so both of you
  *   can develop in separate files without Git merge conflicts.
  *
- * 2. Live Notebook Execution Capture (`getLiveCapturedEvents`)
  * 3. Error Detail View (`ErrorDetailView`)
  * 4. Student Progress & Analytics Drawer (`AnalyticsDrawer`)
  *
@@ -27,7 +26,7 @@ import { ServerConnection } from '@jupyterlab/services';
 import { URLExt } from '@jupyterlab/coreutils';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import sampleSessionData from './sample_session.json';
-import { getLiveCapturedEvents } from './live_capture';
+import { getLiveCapturedEvents } from './capture';
 import { AnalyticsDrawer } from './components/AnalyticsDrawer';
 import { ErrorDetailView } from './components/ErrorDetailView';
 import {
@@ -45,7 +44,7 @@ interface ErrorDashboardViewProps {
 const ErrorDashboardView: React.FC<ErrorDashboardViewProps> = ({
   refreshSignal
 }) => {
-  // 1. Selected data pipeline('hybrid', 'juxl', 'live', 'sample') ('hybrid' merges Dicle's backend logs + Megane's live capture)
+  // 1. Selected data pipeline('hybrid', 'juxl', 'sample') ('hybrid' merges backend logs + live capture)
   const [sourceMode, setSourceMode] = useState<DataSourceMode>('hybrid');
 
   // 2. Toggle state for Megane's collapsible Analytics Drawer
@@ -105,9 +104,6 @@ const ErrorDashboardView: React.FC<ErrorDashboardViewProps> = ({
     void manualRefreshCount;
     const liveEvents = getLiveCapturedEvents();
 
-    if (sourceMode === 'live') {
-      return liveEvents;
-    }
     if (sourceMode === 'juxl') {
       return backendEvents;
     }
@@ -175,9 +171,8 @@ const ErrorDashboardView: React.FC<ErrorDashboardViewProps> = ({
             value={sourceMode}
             onChange={e => setSourceMode(e.target.value as DataSourceMode)}
           >
-            <option value="hybrid">Hybrid (Juxl + Live Capture)</option>
-            <option value="juxl">Juxl Backend Logs Only</option>
-            <option value="live">Live Notebook Capture Only</option>
+            <option value="hybrid">All Histories</option>
+            <option value="juxl">Previous History</option>
             <option value="sample">Sample Demo Session</option>
           </select>
 
