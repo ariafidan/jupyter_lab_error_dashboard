@@ -14,7 +14,7 @@ export type ErrorCategory = 'critical' | 'warning' | 'hint';
 export type ExecutionOutcome = 'error' | 'success';
 
 /** Active data source mode selected in the dashboard header */
-export type DataSourceMode = 'hybrid' | 'juxl' | 'live' | 'sample';
+export type DataSourceMode = 'hybrid' | 'juxl' | 'sample';
 
 /**
  * Pinpoints the source code lines and faulty line number for an execution.
