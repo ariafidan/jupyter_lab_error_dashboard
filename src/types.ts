@@ -48,19 +48,22 @@ export interface FixLink {
   fixEventId: string;
 
   /** ISO-8601 timestamp when the cell succeeded */
-  resolvedTimestamp: string;
+  resolvedTimestamp: string | null;
 
-  /** Active seconds between error and fix (idle pauses >= 5 min excluded) */
-  activeTimeToFixSeconds: number;
+  /** Estimated active seconds between the failed and successful runs, when comparable */
+  activeTimeToFixSeconds: number | null;
 
-  /** Total idle seconds (>= 5 min pauses) excluded from active time */
-  idleSecondsExcluded: number;
+  /** Seconds excluded by the source's idle-gap policy, when comparable */
+  idleSecondsExcluded: number | null;
 
   /** Cell source code when the error occurred */
-  brokenCode: string;
+  brokenCode: string | null;
 
   /** Cell source code when the error was fixed */
-  fixedCode: string;
+  fixedCode: string | null;
+
+  /** Whether both source snapshots are available and differ */
+  codeChanged?: boolean | null;
 }
 
 /**
@@ -71,14 +74,17 @@ export interface DashboardEvent {
   /** Unique identifier for this execution event */
   eventId: string;
 
-  /** ISO-8601 UTC timestamp of when the cell finished executing */
-  timestamp: string;
+  /** Best available ISO-8601 UTC time for this execution */
+  timestamp: string | null;
+
+  timestampSource?: 'source' | 'receiver' | null;
+  notebookId?: string | null;
 
   /** Stable notebook cell identifier used to pair errors with fixes */
-  cellId: string;
+  cellId: string | null;
 
-  /** Sequential execution counter within the session */
-  executionCount: number;
+  /** Execution count supplied by the source capture, when available */
+  executionCount: number | null;
 
   /** 'error' if an exception was raised, 'success' otherwise */
   outcome: ExecutionOutcome;
@@ -115,8 +121,9 @@ export interface DashboardSession {
   schemaVersion: string;
   sourceType: 'juxl_import' | 'direct_capture' | 'hybrid' | 'sample';
   sessionId: string;
-  sessionStartTime: string;
-  sessionEndTime: string;
+  sessionStartTime: string | null;
+  sessionEndTime: string | null;
   privacyMode: 'pseudonymous' | 'local_only';
+  normalizationWarnings?: { invalidRecords: number; unknownOutcomes: number };
   events: DashboardEvent[];
 }

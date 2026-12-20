@@ -16,7 +16,7 @@
       "errorType": "SyntaxError",
       "errorSubPattern": "missing_colon",
       "rawMessage": "expected ':'",
-      "plainExplanation": "You started an 'if' statement on line 2, so Python expects a colon (:) at the end of that line.",
+      "plainExplanation": "The 'if' header on line 2 needs a colon (:) at the end.",
       "codeContext": {
         "sourceLines": [
           "points = 82",
@@ -28,7 +28,11 @@
         "faultyToken": "if points >= 50"
       },
       "variableSnapshot": [
-        { "name": "points", "type": "int", "value": "82" }
+        {
+          "name": "points",
+          "type": "int",
+          "value": "82"
+        }
       ],
       "fixLink": {
         "status": "resolved",
@@ -74,7 +78,7 @@
       "errorType": "KeyError",
       "errorSubPattern": "dict_key_not_found",
       "rawMessage": "'alter'",
-      "plainExplanation": "You tried to look up the key 'alter' in the student dictionary, but only 'name' and 'city' exist.",
+      "plainExplanation": "The student dictionary has no key named 'alter'. Use student.get('alter', 'N/A') if that key is optional.",
       "codeContext": {
         "sourceLines": [
           "student = {'name': 'Alex', 'city': 'Bochum'}",
@@ -134,7 +138,7 @@
       "errorType": "ZeroDivisionError",
       "errorSubPattern": null,
       "rawMessage": "division by zero",
-      "plainExplanation": "Your code divided total_points by count while count was still 0.",
+      "plainExplanation": "count is 0, so Python cannot calculate the average. Check that count is greater than 0 before dividing.",
       "codeContext": {
         "sourceLines": [
           "total_points = 120",
@@ -146,9 +150,181 @@
         "faultyToken": "total_points / count"
       },
       "variableSnapshot": [
-        { "name": "total_points", "type": "int", "value": "120" },
-        { "name": "count", "type": "int", "value": "0" }
+        {
+          "name": "total_points",
+          "type": "int",
+          "value": "120"
+        },
+        {
+          "name": "count",
+          "type": "int",
+          "value": "0"
+        }
       ],
+      "fixLink": null
+    },
+    {
+      "cellId": "cell-4",
+      "variableSnapshot": null,
+      "eventId": "demo-006",
+      "timestamp": "2026-12-09T10:09:00Z",
+      "executionCount": 6,
+      "outcome": "error",
+      "category": "warning",
+      "errorType": "NameError",
+      "errorSubPattern": "name_typo",
+      "rawMessage": "name 'total_ponts' is not defined",
+      "plainExplanation": "Python couldn't find 'total_ponts'. Did you mean 'total_points', assigned earlier in this cell?",
+      "codeContext": {
+        "sourceLines": [
+          "total_points = 120",
+          "print(total_ponts)"
+        ],
+        "errorLine": 2,
+        "columnOffset": null,
+        "faultyToken": "total_ponts"
+      },
+      "fixLink": {
+        "status": "resolved",
+        "fixEventId": "demo-007",
+        "resolvedTimestamp": "2026-12-09T10:09:20Z",
+        "activeTimeToFixSeconds": 20,
+        "idleSecondsExcluded": 0,
+        "brokenCode": "total_points = 120\nprint(total_ponts)",
+        "fixedCode": "total_points = 120\nprint(total_points)"
+      }
+    },
+    {
+      "cellId": "cell-4",
+      "variableSnapshot": null,
+      "eventId": "demo-007",
+      "timestamp": "2026-12-09T10:09:20Z",
+      "executionCount": 7,
+      "outcome": "success",
+      "category": null,
+      "errorType": null,
+      "errorSubPattern": null,
+      "rawMessage": null,
+      "plainExplanation": null,
+      "codeContext": {
+        "sourceLines": [
+          "total_points = 120",
+          "print(total_points)"
+        ],
+        "errorLine": null,
+        "columnOffset": null,
+        "faultyToken": null
+      },
+      "fixLink": null
+    },
+    {
+      "cellId": "cell-5",
+      "variableSnapshot": null,
+      "eventId": "demo-008",
+      "timestamp": "2026-12-09T10:10:00Z",
+      "executionCount": 8,
+      "outcome": "error",
+      "category": "critical",
+      "errorType": "IndentationError",
+      "errorSubPattern": "expected_indented_block",
+      "rawMessage": "expected an indented block after 'if' statement on line 2",
+      "plainExplanation": "Start the block one indentation level deeper than the 'if' header on line 2.",
+      "codeContext": {
+        "sourceLines": [
+          "points = 82",
+          "if points >= 50:",
+          "print('Passed')"
+        ],
+        "errorLine": 3,
+        "columnOffset": 1,
+        "faultyToken": "print"
+      },
+      "fixLink": {
+        "status": "resolved",
+        "fixEventId": "demo-009",
+        "resolvedTimestamp": "2026-12-09T10:10:20Z",
+        "activeTimeToFixSeconds": 20,
+        "idleSecondsExcluded": 0,
+        "brokenCode": "points = 82\nif points >= 50:\nprint('Passed')",
+        "fixedCode": "points = 82\nif points >= 50:\n    print('Passed')"
+      }
+    },
+    {
+      "cellId": "cell-5",
+      "variableSnapshot": null,
+      "eventId": "demo-009",
+      "timestamp": "2026-12-09T10:10:20Z",
+      "executionCount": 9,
+      "outcome": "success",
+      "category": null,
+      "errorType": null,
+      "errorSubPattern": null,
+      "rawMessage": null,
+      "plainExplanation": null,
+      "codeContext": {
+        "sourceLines": [
+          "points = 82",
+          "if points >= 50:",
+          "    print('Passed')"
+        ],
+        "errorLine": null,
+        "columnOffset": null,
+        "faultyToken": null
+      },
+      "fixLink": null
+    },
+    {
+      "cellId": "cell-6",
+      "variableSnapshot": null,
+      "eventId": "demo-010",
+      "timestamp": "2026-12-09T10:11:00Z",
+      "executionCount": 10,
+      "outcome": "error",
+      "category": "warning",
+      "errorType": "IndexError",
+      "errorSubPattern": "list_index_out_of_range",
+      "rawMessage": "list index out of range",
+      "plainExplanation": "matches is empty, so there is no first item. Check that matches has an item before accessing matches[0].",
+      "codeContext": {
+        "sourceLines": [
+          "matches = []",
+          "first_vip = matches[0]"
+        ],
+        "errorLine": 2,
+        "columnOffset": null,
+        "faultyToken": "matches[0]"
+      },
+      "fixLink": {
+        "status": "resolved",
+        "fixEventId": "demo-011",
+        "resolvedTimestamp": "2026-12-09T10:11:20Z",
+        "activeTimeToFixSeconds": 20,
+        "idleSecondsExcluded": 0,
+        "brokenCode": "matches = []\nfirst_vip = matches[0]",
+        "fixedCode": "matches = []\nfirst_vip = matches[0] if matches else None"
+      }
+    },
+    {
+      "cellId": "cell-6",
+      "variableSnapshot": null,
+      "eventId": "demo-011",
+      "timestamp": "2026-12-09T10:11:20Z",
+      "executionCount": 11,
+      "outcome": "success",
+      "category": null,
+      "errorType": null,
+      "errorSubPattern": null,
+      "rawMessage": null,
+      "plainExplanation": null,
+      "codeContext": {
+        "sourceLines": [
+          "matches = []",
+          "first_vip = matches[0] if matches else None"
+        ],
+        "errorLine": null,
+        "columnOffset": null,
+        "faultyToken": null
+      },
       "fixLink": null
     }
   ]

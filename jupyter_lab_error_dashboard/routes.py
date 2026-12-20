@@ -1,43 +1,40 @@
+from datetime import datetime, timezone
 import json
-from pathlib import Path
+import logging
+from uuid import UUID, uuid4
+
 import tornado
 from jupyter_server.auth.decorator import allow_unauthenticated
 from jupyter_server.base.handlers import APIHandler
 from jupyter_server.utils import url_path_join
 
-try:
-    from .normalizer import normalize_juxl_logs
-except ImportError:
-    normalize_juxl_logs = None
-
-LOG_DIR = Path("juxl_logs")
-LOG_FILE = LOG_DIR / "raw_statements.jsonl"
+from .error_analysis import explain_error
+from .normalizer import LOG_FILE, format_utc_timestamp, normalize_juxl_logs
 
 
 class RouteHandler(APIHandler):
     @tornado.web.authenticated
     def get(self):
-        self.set_header("Content-Type", "application/json")
-        self.finish(json.dumps({"data": "Error Dashboard backend is active!"}))
+        self.finish({"data": "Error Dashboard backend is active!"})
 
 
 class EventsHandler(APIHandler):
     @tornado.web.authenticated
     def get(self):
-        self.set_header("Content-Type", "application/json")
-        log_path = Path.cwd() / "juxl_logs" / "raw_statements.jsonl"
-        session = {
-            "schemaVersion": "1.1",
-            "sessionId": "juxl-local-session",
-            "sourceType": "juxl_xapi",
-            "events": [],
-        }
-        if normalize_juxl_logs is not None:
-            try:
-                session = normalize_juxl_logs(log_path)
-            except Exception as exc:
-                self.log.warning(f"normalize_juxl_logs failed: {exc}")
-        self.finish(json.dumps(session, ensure_ascii=False))
+        try:
+            session = normalize_juxl_logs(LOG_FILE)
+        except OSError as exc:
+            self.log.exception("Could not read Juxl statements")
+            raise tornado.web.HTTPError(500, reason="Could not read Juxl statements") from exc
+        for event in session["events"]:
+            context = event["codeContext"] or {}
+            hint = explain_error(
+                event["errorType"], event["rawMessage"],
+                context.get("sourceLines", []), context.get("errorLine"),
+            )
+            if hint is not None:
+                event["errorSubPattern"], event["plainExplanation"] = hint
+        self.finish(session)
 
 
 class XapiReceiverHandler(tornado.web.RequestHandler):
@@ -59,27 +56,62 @@ class XapiReceiverHandler(tornado.web.RequestHandler):
 
     @allow_unauthenticated
     def post(self):
+        received_at = format_utc_timestamp(datetime.now(timezone.utc))
         try:
-            payload = json.loads(self.request.body.decode("utf-8"))
+            payload = json.loads(self.request.body)
             statements = payload if isinstance(payload, list) else [payload]
-
-            LOG_DIR.mkdir(exist_ok=True)
-            with LOG_FILE.open("a", encoding="utf-8") as f:
-                for stmt in statements:
-                    f.write(json.dumps(stmt, ensure_ascii=False) + "\n")
-
-            self.set_header("Content-Type", "application/json")
-            self.set_status(200)
-            self.finish(json.dumps({"status": "ok", "received": len(statements)}))
-        except Exception as exc:
+            if not statements or not all(_is_statement(stmt) for stmt in statements):
+                raise ValueError("Expected xAPI statements with verb and object activities")
+            statement_ids = [_statement_id(stmt) for stmt in statements]
+            lines = "".join(
+                json.dumps({"receivedAt": received_at, "statementId": statement_id,
+                            "statement": stmt}, allow_nan=False) + "\n"
+                for stmt, statement_id in zip(statements, statement_ids)
+            ).encode("utf-8")
+        except (ValueError, RecursionError):
             self.set_status(400)
-            self.finish(json.dumps({"status": "error", "detail": str(exc)}))
+            self.finish({"status": "error", "detail": "Expected a statement or non-empty statement array"})
+            return
+
+        try:
+            LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+            with LOG_FILE.open("a+b") as log:
+                # A legacy file or interrupted append may be missing its final separator.
+                if log.tell() > 0:
+                    log.seek(-1, 2)
+                    if log.read(1) != b"\n":
+                        lines = b"\n" + lines
+                log.write(lines)
+        except OSError:
+            logging.getLogger(__name__).exception("Could not append Juxl statements")
+            self.set_status(500)
+            self.finish({"status": "error", "detail": "Could not store Juxl statements"})
+            return
+        # The Juxl xAPI connection indexes the returned statement IDs.
+        self.set_header("Content-Type", "application/json")
+        self.finish(json.dumps(statement_ids))
+
+
+def _statement_id(statement: dict) -> str:
+    value = statement.get("id")
+    if value is None:
+        return str(uuid4())
+    if not isinstance(value, str):
+        raise ValueError("An xAPI statement ID must be a UUID")
+    return str(UUID(value))
+
+
+def _is_statement(value):
+    if not isinstance(value, dict):
+        return False
+    verb = value.get("verb")
+    return (isinstance(verb, dict) and isinstance(verb.get("id"), str)
+            and bool(verb["id"].strip()) and isinstance(value.get("object"), dict))
 
 
 def setup_route_handlers(web_app):
     host_pattern = ".*$"
     base_url = web_app.settings["base_url"]
-
     hello_route = url_path_join(base_url, "jupyter-lab-error-dashboard", "get-example")
     events_route = url_path_join(base_url, "jupyter-lab-error-dashboard", "events")
     xapi_route = url_path_join(base_url, "jupyter-lab-error-dashboard", "xapi", "statements/?")

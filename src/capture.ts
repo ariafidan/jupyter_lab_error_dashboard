@@ -291,19 +291,17 @@ export function attachDirectExecutionListener(
     const pendingErrors = openErrorsByCell.get(cellId);
     if (pendingErrors && pendingErrors.length > 0) {
       for (const errEvt of pendingErrors) {
-        const errMs = Date.parse(errEvt.timestamp);
-        const { activeSeconds, idleExcludedSeconds } = computeActiveTimeToFix(
-          errMs,
-          nowMs
-        );
+        const timing = errEvt.timestamp === null
+          ? { activeSeconds: null, idleExcludedSeconds: null }
+          : computeActiveTimeToFix(Date.parse(errEvt.timestamp), nowMs);
         const brokenLines = errEvt.codeContext?.sourceLines ?? [];
 
         errEvt.fixLink = {
           status: 'resolved',
           fixEventId: eventId,
           resolvedTimestamp: isoTimestamp,
-          activeTimeToFixSeconds: activeSeconds,
-          idleSecondsExcluded: idleExcludedSeconds,
+          activeTimeToFixSeconds: timing.activeSeconds,
+          idleSecondsExcluded: timing.idleExcludedSeconds,
           brokenCode: brokenLines.join('\n'),
           fixedCode: sourceLines.join('\n')
         };

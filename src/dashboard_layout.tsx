@@ -109,9 +109,12 @@ const ErrorDashboardView: React.FC<ErrorDashboardViewProps> = ({
     }
     if (sourceMode === 'hybrid') {
       // Merge backend Juxl logs + in-memory live capture, sorted chronologically
-      return [...backendEvents, ...liveEvents].sort((a, b) =>
-        a.timestamp.localeCompare(b.timestamp)
-      );
+      return [...backendEvents, ...liveEvents].sort((a, b) => {
+        if (a.timestamp === null || b.timestamp === null) {
+          return Number(a.timestamp === null) - Number(b.timestamp === null);
+        }
+        return Date.parse(a.timestamp) - Date.parse(b.timestamp);
+      });
     }
     if (sourceMode === 'sample') {
         return (sampleSessionData as DashboardSession).events ?? [];
@@ -301,7 +304,7 @@ const ErrorDashboardView: React.FC<ErrorDashboardViewProps> = ({
                 <div className="jp-ErrorDashboard-eventCardTop">
                   <strong>
                     {evt.outcome === 'success'
-                      ? `🟢 Run #${evt.executionCount}`
+                      ? `🟢 Run${evt.executionCount === null ? '' : ` #${evt.executionCount}`}`
                       : `🔴 ${evt.errorType ?? 'Error'}`}
                   </strong>
                   {evt.fixLink?.status === 'resolved' && (

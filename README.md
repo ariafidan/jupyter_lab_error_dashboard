@@ -194,7 +194,7 @@ Rather than statically parsing student code with Python’s ast module, we built
 • POST /jupyter-lab-error-dashboard/xapi/statements (routes.py): Continues receiving live @juxl/logging statements into juxl_logs/raw_statements.jsonl.
 • GET /jupyter-lab-error-dashboard/events (routes.py -> normalizer.py): Serves normalized JSON output directly in the browser at http://localhost:8888/jupyter-lab-error-dashboard/events (or via python -c "from pathlib import Path; from jupyter_lab_error_dashboard.normalizer import normalize_juxl_logs; print(normalize_juxl_logs(Path('juxl_logs/raw_statements.jsonl')))").
 
-* **xAPI Log Normalizer (`normalizer.py`)**: Parses Juxl xAPI statements, extracts cell IDs, source code, and error messages, pairs errors with subsequent successful runs on the same cell, and excludes idle pauses (`>= 5 min`) from active time-to-fix calculations.
+* **xAPI Log Normalizer (`normalizer.py`)**: Parses Juxl xAPI statements, extracts cell IDs, source code, and error messages, links errors to later successful executions in the same notebook/cell scope, and excludes the excess over 120 seconds per gap from the Juxl active-time estimate.
 
 ### 2.1 Explanations on how routes.py and normalizer.py work
 
