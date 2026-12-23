@@ -539,3 +539,58 @@
   max-height: 280px;
   overflow-y: auto;
 }
+
+/* ============================================================================
+ * DETAIL HEADER, VOCABULARY LINK & GLOSSARY MODAL (`ErrorDetailView.tsx`)
+ * ============================================================================ */
+.jp-ErrorDashboard-detailHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.jp-ErrorDashboard-detailHeader h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.jp-ErrorDashboard-linkBtn {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #2563eb;
+  text-decoration: underline;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.jp-ErrorDashboard-linkBtn:hover {
+  color: #1d4ed8;
+}
+
+.jp-ErrorDashboard-modalBackdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  padding: 16px;
+}
+
+.jp-ErrorDashboard-modalCard {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 18px 20px;
+  max-width: 560px;
+  width: 100%;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.2);
+}
